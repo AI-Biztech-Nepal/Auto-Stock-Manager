@@ -455,7 +455,7 @@ ROLE_PERMISSIONS = {
 SOCIAL_MEDIA_VEHICLE_FIELDS = {
     "brand", "model", "variant", "year", "engine_cc", "fuel_type", "vehicle_type",
     "ownership_number", "kilometer_run", "condition", "condition_rating", "color",
-    "registration_number", "confirm_reused_registration",
+    "registration_number", "confirm_reused_registration", "store",
 }
 
 # parts_supervisor's "edit_status" permission is intentionally narrower than full vehicle "edit":
@@ -1658,6 +1658,8 @@ class VehicleCreate(BaseModel):
     sanakhat_date: Optional[str] = None; sanakhat_cost: Optional[float] = None
     # Part of purchase_price still owed to the seller (purchase not paid in full at once).
     purchase_due: Optional[float] = None
+    # Which of the shop's stores the vehicle stands in ("Store 1", "Store 2"); empty when not set.
+    store: Optional[str] = Field(None, max_length=50)
     # True once the user has confirmed, via the duplicate-registration prompt, that reusing a
     # sold/scrapped vehicle's plate on this new record is intentional (a buyback/trade-in) and
     # not a fat-fingered re-entry of the same vehicle. Never persisted — see create_vehicle.
@@ -1690,6 +1692,7 @@ class VehicleUpdate(BaseModel):
     sanakhat_status: Optional[Literal["pending", "done"]] = None
     sanakhat_date: Optional[str] = None; sanakhat_cost: Optional[float] = None
     purchase_due: Optional[float] = None
+    store: Optional[str] = Field(None, max_length=50)
     confirm_reused_registration: bool = False
 
 class VehicleStatusUpdate(BaseModel):
@@ -6796,6 +6799,7 @@ async def _run_startup_tasks():
             ("sales", "quantity", "INT"),
             ("sales", "cost_at_sale", "DOUBLE"),  # what the items cost the shop when sold, so a later cost edit cannot change past profit
             ("vehicle_photos", "item_id", "VARCHAR(36)"),
+            ("vehicles", "store", "VARCHAR(50)"),  # which store the vehicle stands in
         ]
         for _tbl, _col, _type in _post_schema_cols:
             try:
@@ -6830,6 +6834,14 @@ async def _run_startup_tasks():
             logger.warning("Could not add leads.seen_by; Leads will not show who read a lead", exc_info=True)
             import sqldb
             sqldb.TABLES["leads"]["columns"].discard("seen_by")
+        # vehicles.store (which store the vehicle stands in), added after the schema was loaded; dropped from the column list
+        # when the column cannot be added, so vehicle reads and writes keep working.
+        try:
+            await db.execute_raw('ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS store varchar(50)')
+        except Exception:
+            logger.warning("Could not add vehicles.store; the Store field will not be saved", exc_info=True)
+            import sqldb
+            sqldb.TABLES["vehicles"]["columns"].discard("store")
         # Supabase: the tables and columns come from backend/supabase/schema.sql; this only registers Finance's late-added ones.
         try:
             await finance_books.ensure_schema_postgres(db)

@@ -224,7 +224,8 @@ create table if not exists "public"."vehicles" (
   "warranty_void_reason" varchar(500),
   "warranty_voided_at" varchar(40),
   "warranty_voided_by" varchar(100),
-  "purchase_due" double precision
+  "purchase_due" double precision,
+  "store" varchar(50)
 );
 alter table "public"."vehicles" enable row level security;  -- the public API key can read nothing; the backend connects directly
 alter table "public"."vehicles" add column if not exists "id" varchar(36);
@@ -280,6 +281,7 @@ alter table "public"."vehicles" add column if not exists "warranty_void_reason" 
 alter table "public"."vehicles" add column if not exists "warranty_voided_at" varchar(40);
 alter table "public"."vehicles" add column if not exists "warranty_voided_by" varchar(100);
 alter table "public"."vehicles" add column if not exists "purchase_due" double precision;
+alter table "public"."vehicles" add column if not exists "store" varchar(50);
 create index if not exists "idx_vehicles_company_id" on "public"."vehicles" ("company_id");
 create index if not exists "idx_vehicles_status" on "public"."vehicles" ("status");
 create index if not exists "idx_vehicles_registration_number" on "public"."vehicles" ("registration_number");
