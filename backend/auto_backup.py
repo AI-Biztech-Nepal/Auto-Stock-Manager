@@ -6,8 +6,8 @@ per week for 8 weeks). It only READS from Supabase. Nothing is ever deleted ther
 
   * Where: BACKUP_DIR (default ~/AutoStockBackups for the user the app runs as). The data holds customers' details and password
     hashes: keep that folder private.
-  * If the app was off at 02:30 (or the last try failed), it catches up: a backup older than 26 hours is made soon after the app
-    starts, and a failed try is repeated every 30 minutes, up to 4 times.
+  * If the app was off at 02:30, it catches up soon after it starts. A failed try is repeated every 30 minutes, up to 4 times,
+    then at each following 02:30.
   * Photos and documents are only copied while the disk has at least 3 GB free; otherwise just the data is saved and the report says so.
   * Settings > Automatic backups shows the state, has a "Back up now" button, and the sidebar bell warns when no backup has worked
     for 36 hours.
@@ -33,7 +33,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "tools" / "backup_supabase.py"
 NEPAL = timezone(timedelta(hours=5, minutes=45))
 STARTUP_DELAY = 600            # seconds after the app starts before it looks at whether a backup is due
-CATCH_UP_HOURS = 26            # a backup older than this is made right away
 PROBLEM_HOURS = 36             # no good backup for this long: warn
 RETRY_AFTER = 30 * 60
 MAX_TRIES = 4
@@ -106,16 +105,13 @@ def next_scheduled(now: Optional[datetime] = None) -> datetime:
 def when_due(st: dict, now: Optional[datetime] = None) -> datetime:
     """When the next run should start, given what the status file says."""
     now = now or datetime.now(timezone.utc)
-    age = _hours_since(st.get("last_ok"), now)
     failures = int(st.get("failures") or 0)
-    if age is None or age > CATCH_UP_HOURS:
-        last_try = _parse(st.get("last_try"))
-        if failures and failures < MAX_TRIES and last_try:
-            return max(now, last_try + timedelta(seconds=RETRY_AFTER))
-        if failures >= MAX_TRIES:
-            return next_scheduled(now)
-        return now
-    return next_scheduled(now)
+    last_try = _parse(st.get("last_try"))
+    if failures and last_try:
+        return max(now, last_try + timedelta(seconds=RETRY_AFTER) if failures < MAX_TRIES else next_scheduled(last_try))
+    # Counted from the last good run, not from now: counted from now, the due time jumps to tomorrow the moment it arrives.
+    last_ok = _parse(st.get("last_ok"))
+    return max(now, next_scheduled(last_ok)) if last_ok else now
 
 
 # ── the run ───────────────────────────────────────────────────────────────────────────────────
