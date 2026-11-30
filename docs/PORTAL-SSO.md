@@ -29,6 +29,9 @@ To undo: remove `STOCK_LIVE_APP` in Vercel and redeploy (the portal shows its ow
 ## What it will and will not do
 - The business(es) in `SSO_ORG_ID` open the first company in this database. For them no account is created, and role,
   Staff & Access limits and pause come from this app, not the portal.
+- A business that **already has its own company here** is connected with one line in `backend/.env`, then
+  `pm2 restart auto-stock-backend`: `SSO_COMPANY_MAP=<portal business id>:<company id here>` (comma separated for more).
+  Its people need a login in that company with the same email (or the **AiBizTech email** on their card).
 - Every other portal business gets its **own private company** here, made the first time one of its admins opens Stock
   Manager. Its people get a login there on first sign-in, with their portal role; after that, role and limits are managed
   in this app. Removing someone in the portal stops new sign-ins. `SSO_OWN_BUSINESSES=off` in `backend/.env` turns this

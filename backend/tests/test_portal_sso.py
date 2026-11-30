@@ -133,6 +133,16 @@ def test_another_business_gets_its_own_company_never_the_main_one(app):
     assert [s["business_name"] for s in app.db.settings.rows if s["company_id"] == mine] == ["Famous Traders"]
 
 
+def test_a_mapped_business_opens_its_existing_company_and_creates_nothing(app, monkeypatch):
+    monkeypatch.setenv("SSO_COMPANY_MAP", f" {OTHER.upper()} : other ")
+    monkeypatch.setenv("SSO_OWN_BUSINESSES", "off")  # a mapped business is not an "own" one
+    claims = session(app(other(email="stranger@example.com")))
+    assert (claims["company_id"], claims["user_id"]) == ("other", "u3")
+    assert app(other(email="desk@example.com")).status_code == 403  # a login in another company does not count
+    assert app.db.companies.writes == app.db.users.writes == app.db.settings.writes == 0
+    assert session(app(sign()))["company_id"] == COMPANY
+
+
 def test_the_second_sign_in_reuses_the_company_and_login(app):
     first = session(app(other()))
     writes = (app.db.companies.writes, app.db.users.writes, app.db.settings.writes)

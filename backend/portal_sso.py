@@ -7,6 +7,8 @@ sides) saying who signed in and for which business. This app trades it for its o
     these nothing is ever created: the person must already have a login in that company (the portal email is their sign-in
     email, or an Admin typed it on their card in Settings > Staff & Access, "AiBizTech email"), and the role the portal
     sends is not used.
+  * a portal business listed in SSO_COMPANY_MAP ("<portal business id>:<company id here>", comma separated) opens that
+    existing company, under the same rules as the main one: nothing is created and the person must already have a login.
   * every other portal business gets its OWN private company, never the first one. It is made the first time one of that
     business's admins opens the app; each of its people gets a login there the first time, with the role the portal sends.
     SSO_OWN_BUSINESSES=off turns this part off.
@@ -48,8 +50,14 @@ def _settings():
     return secret, orgs
 
 
+def _company_map() -> dict:
+    pairs = (p.split(":", 1) for p in os.environ.get("SSO_COMPANY_MAP", "").lower().split(",") if ":" in p)
+    return {org.strip(): company.strip() for org, company in pairs if org.strip() and company.strip()}
+
+
 def read_pass(token: str) -> dict:
-    """The claims of a genuine, current, unused pass. "main" says whether it is for a business named in SSO_ORG_ID.
+    """The claims of a genuine, current, unused pass. "main" says whether it is for a business named in SSO_ORG_ID,
+    "mapped" which existing company SSO_COMPANY_MAP gives it (or None).
     Raises HTTPException otherwise.
     Never 401: the web app treats that as "your session ended" and jumps to its own sign-in page."""
     secret, orgs = _settings()
@@ -67,8 +75,8 @@ def read_pass(token: str) -> dict:
     org = str(claims.get("org_id") or "").strip().lower()
     if not email or not org or not claims.get("role"):
         raise bad
-    main = org in orgs
-    if not main:
+    main, mapped = org in orgs, _company_map().get(org)
+    if not main and not mapped:
         if os.environ.get("SSO_OWN_BUSINESSES", "").strip().lower() == "off":
             raise HTTPException(403, f"This AI Biz Tech Nepal business is not linked to this Stock Manager. Its ID is {org}: "
                                      "the server's administrator adds it as SSO_ORG_ID.")
@@ -84,7 +92,7 @@ def read_pass(token: str) -> dict:
     if key in _used:
         raise bad
     _used[key] = claims["exp"] + _LEEWAY
-    return {**claims, "email": email, "org_id": org, "main": main}
+    return {**claims, "email": email, "org_id": org, "main": main, "mapped": mapped}
 
 
 async def find_account(db, email: str, company_id: str):
@@ -152,9 +160,10 @@ def register(api_router, db, limiter, default_company_id, create_token, current_
         first = await default_company_id()
         if not first:
             raise HTTPException(503, "This Stock Manager has no company yet.")
-        company_id = first if claims["main"] else business_company_id(claims["org_id"])
+        existing = claims["mapped"] or (first if claims["main"] else None)
+        company_id = existing or business_company_id(claims["org_id"])
         current_company_id.set(company_id)
-        if claims["main"]:
+        if existing:
             user = await find_account(db, claims["email"], company_id)
         else:
             user = await open_business(db, claims, company_id, hash_password)
