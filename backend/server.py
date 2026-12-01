@@ -34,6 +34,7 @@ import staff_access
 import shop_sync
 import terms
 import assistant_api
+import storefront_sold
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -8359,10 +8360,13 @@ async def _scope_to_default_company(request: Request):
 
 @api_router.get("/public/vehicles", dependencies=[Depends(_scope_to_default_company)])
 async def public_list_vehicles(request: Request):
-    """Public, unauthenticated listing of available vehicles for an external shop frontend.
+    """Public, unauthenticated listing of available (and recently sold) vehicles for an external shop frontend.
     Returns one cover photo URL per vehicle (the first uploaded) to keep the payload light —
     use /public/vehicles/{id} for the full photo gallery of a single vehicle."""
     vehicles = await db.vehicles.find(STOREFRONT_VISIBLE, {"_id": 0}).sort("created_at", -1).to_list(200)
+    sold = storefront_sold.sold_filter()          # recently sold: listed after the available ones, marked sold
+    if sold:
+        vehicles += await db.vehicles.find(sold, {"_id": 0}).sort("sold_date", -1).to_list(100)
     vehicle_ids = [v["id"] for v in vehicles]
     # One batched fetch (id/vehicle_id/uploaded_at only — never the base64 `data`) instead of
     # a per-vehicle find_one, then keep the earliest photo per vehicle as its cover.
@@ -8391,7 +8395,7 @@ async def public_list_vehicles(request: Request):
         logger.warning("Could not count vehicle views for the public listing", exc_info=True)
     out = []
     for v in vehicles:
-        item = _public_vehicle_fields(v)
+        item = storefront_sold.as_public(_public_vehicle_fields(v), v)
         item["view_count"] = views.get(v["id"], 0)
         cover = cover_by_vehicle.get(v["id"])
         item["cover_photo"] = _public_photo_url(request, v["id"], cover["id"], cover.get("storage_path")) if cover else None
@@ -8403,8 +8407,11 @@ async def public_list_vehicles(request: Request):
 async def public_get_vehicle(vid: str, request: Request):
     """Public, unauthenticated single-vehicle detail with the full photo gallery."""
     v = await db.vehicles.find_one({"id": vid, **STOREFRONT_VISIBLE}, {"_id": 0})
+    sold = storefront_sold.sold_filter()
+    if not v and sold:
+        v = await db.vehicles.find_one({"id": vid, **sold}, {"_id": 0})
     if not v: raise HTTPException(404, "Vehicle not found or not available")
-    item = _public_vehicle_fields(v)
+    item = storefront_sold.as_public(_public_vehicle_fields(v), v)
     # Never the base64 `data`: only what the links are made from.
     photos = await db.vehicle_photos.find({"vehicle_id": vid}, {"_id": 0, "id": 1, "storage_path": 1, "sort_order": 1, "uploaded_at": 1}).sort(PHOTO_ORDER).to_list(50)
     item["image_urls"] = [_public_photo_url(request, vid, p["id"], p.get("storage_path")) for p in photos]
