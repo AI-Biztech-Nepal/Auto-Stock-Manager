@@ -20,8 +20,8 @@ def test_zero_days_hides_sold_bikes(monkeypatch):
 
 
 def test_a_sold_bike_is_marked_and_its_sale_price_is_not_sent():
-    out = storefront_sold.as_public({"price": 140000, "status": "available", "is_reserved": False}, {"status": "sold"})
-    assert out == {"price": None, "status": "sold", "is_reserved": False}
+    out = storefront_sold.as_public({"price": 140000, "status": "available", "is_reserved": False}, {"status": "sold", "sold_date": "2026-11-28T10:00:00"})
+    assert out == {"price": None, "status": "sold", "is_reserved": False, "sold_date": "2026-11-28"}
 
 
 def test_an_available_bike_is_unchanged():

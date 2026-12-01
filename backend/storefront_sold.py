@@ -23,5 +23,5 @@ def sold_filter(today: date | None = None) -> dict | None:
 def as_public(fields: dict, vehicle: dict) -> dict:
     """The public fields of one vehicle: a sold one says so, and carries no price."""
     if vehicle.get("status") == "sold":
-        fields.update(status="sold", price=None, is_reserved=False)
+        fields.update(status="sold", price=None, is_reserved=False, sold_date=str(vehicle.get("sold_date") or "")[:10] or None)
     return fields
