@@ -1,6 +1,6 @@
-"""Bikes sold from now on stay on the website for a while, marked SOLD, instead of disappearing.
+"""Recently sold bikes stay on the website for a while, marked SOLD, instead of disappearing.
 
-STOREFRONT_SOLD_SINCE  only sales on or after this date (default 2026-12-01, when this was asked for)
+STOREFRONT_SOLD_SINCE  only sales on or after this date (default 2026-11-01: the owner asked for all of November)
 STOREFRONT_SOLD_DAYS   how many days a sold bike stays listed (default 30; 0 hides sold bikes again)
 A sold bike is sent WITHOUT a price: recording a sale puts the real sale price on the vehicle, which is not public."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from datetime import date, datetime, timedelta, timezone
 
-SINCE = os.getenv("STOREFRONT_SOLD_SINCE", "2026-12-01")
+SINCE = os.getenv("STOREFRONT_SOLD_SINCE", "2026-11-01")
 DAYS = int(os.getenv("STOREFRONT_SOLD_DAYS", "30") or 0)
 
 

@@ -7,7 +7,7 @@ import storefront_sold  # noqa: E402
 
 
 def test_only_sales_from_the_start_date():
-    assert storefront_sold.sold_filter(date(2026, 12, 5)) == {"status": "sold", "sold_date": {"$gte": "2026-12-01"}}
+    assert storefront_sold.sold_filter(date(2026, 11, 20)) == {"status": "sold", "sold_date": {"$gte": "2026-11-01"}}
 
 
 def test_a_sold_bike_leaves_the_list_after_thirty_days():
