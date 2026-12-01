@@ -153,7 +153,7 @@ export default function Reports() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-100">
-                      {["Vehicle", "Days in Stock", "Category", "Purchase Price", "Selling Price"].map(h => (
+                      {["Vehicle", "Days in Stock", "Category", "Purchase Price", "MRP"].map(h => (
                         <th key={h} className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 px-3 py-2">{h}</th>
                       ))}
                     </tr>

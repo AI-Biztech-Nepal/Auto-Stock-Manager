@@ -55,7 +55,7 @@ const EMPTY = {
   brand: "", model: "", year: new Date().getFullYear(), engine_cc: 125, fuel_type: "Petrol", vehicle_type: "bike",
   ownership_number: "", purchase_price: "", purchase_date: "", purchase_source: "", purchase_from: "",
   vendor_id: null, linked_contact_type: "vendor", linked_contact_id: null, linked_contact_name: "",
-  condition: "Good", color: "", registration_number: "", selling_price: "", notes: "", status: "available",
+  condition: "Good", color: "", registration_number: "", selling_price: "", minimum_selling_price: "", notes: "", status: "available",
   bluebook_status: "pending", tax_clearance_status: "pending", transfer_status: "pending",
   ownership_termination_status: "pending"
 };
@@ -205,7 +205,7 @@ export default function Inventory() {
 
   // Dedicated report popup for each summary tile above — null | "all" | "investment" | "locked" | "selling".
   const [summaryModalView, setSummaryModalView] = useState(null);
-  const SUMMARY_MODAL_TITLE = { all: "All Vehicles", investment: "Total Investment", locked: "Locked Capital", selling: "Total Selling Price" };
+  const SUMMARY_MODAL_TITLE = { all: "All Vehicles", investment: "Total Investment", locked: "Locked Capital", selling: "Total MRP" };
   const summaryModalRows = useMemo(() => {
     if (summaryModalView === "investment") return [...filtered].sort((a, b) => (b.total_investment || 0) - (a.total_investment || 0));
     if (summaryModalView === "locked") return filtered.filter(v => v.status === "available").sort((a, b) => (b.total_investment || 0) - (a.total_investment || 0));
@@ -407,6 +407,7 @@ export default function Inventory() {
         ...form,
         purchase_price: Number(form.purchase_price),
         selling_price: form.selling_price ? Number(form.selling_price) : null,
+        minimum_selling_price: form.minimum_selling_price ? Number(form.minimum_selling_price) : null,
         sanakhat_date: form.sanakhat_date || null,
         sanakhat_cost: form.sanakhat_cost ? Number(form.sanakhat_cost) : null,
         year: Number(form.year),
@@ -461,7 +462,7 @@ export default function Inventory() {
   const tableCols = [
     { key: "sn", w: 4 }, { key: "vehicle", w: 15 }, { key: "brand", w: 9 }, { key: "bike", w: 9 },
     ...(hideFinancials ? [] : [{ key: "purchase", w: 8 }, { key: "repair", w: 7 }, { key: "cost", w: 9 }]),
-    ...(hidePricing ? [] : [{ key: "selling", w: 8 }]),
+    ...(hidePricing ? [] : [{ key: "mrp", w: 8 }, { key: "selling", w: 8 }]),
     { key: "sanakhat", w: 9 }, { key: "status", w: 9 }, { key: "stock", w: 8 },
     ...(isAdmin ? [{ key: "actions", w: 5 }] : []),
   ];
@@ -717,7 +718,7 @@ export default function Inventory() {
             { label: "Total Vehicles", value: filtered.length, icon: Package, color: "text-blue-600", view: "all" },
             !hideFinancials && { label: "Total Investment", value: formatNPR(totalInvestment), icon: Wallet, color: "text-indigo-600", view: "investment" },
             !hideFinancials && { label: "Locked Capital", value: formatNPR(lockedCapital), icon: Lock, color: "text-purple-600", view: "locked" },
-            !hidePricing && { label: "Total Selling Price", value: formatNPR(totalSellingPrice), icon: DollarSign, color: "text-green-600", view: "selling" },
+            !hidePricing && { label: "Total MRP", value: formatNPR(totalSellingPrice), icon: DollarSign, color: "text-green-600", view: "selling" },
           ].filter(Boolean).map(c => (
             <button
               type="button"
@@ -841,7 +842,8 @@ export default function Inventory() {
                   {!hideFinancials && <th className="text-right" title="Amount in Rs.">Purchase Price</th>}
                   {!hideFinancials && <th className="text-right" title="In Rs.: expenses, job cards, accessories and Sanakhat cost added after buying">Repair Price</th>}
                   {!hideFinancials && <th className="text-right" title="In Rs.: purchase + repair">Cost Price</th>}
-                  {!hidePricing && <th className="text-right" title="Amount in Rs.">Selling Price</th>}
+                  {!hidePricing && <th className="text-right" title="In Rs.: the price customers see (website, chat). A sale can be discounted from it down to the Selling Price.">MRP</th>}
+                  {!hidePricing && <th className="text-right" title="In Rs.: the lowest price this vehicle may be sold or booked for">Selling Price</th>}
                   <th title={`Once done, the days left until it is due again (every ${SANAKHAT_CYCLE_DAYS} days)`}>Sanakhat</th>
                   <th>Status</th>
                   <th title="How long it has been in stock: days since it was bought, and its stock-age group">Stock Age</th>
@@ -889,6 +891,7 @@ export default function Inventory() {
                       {!hideFinancials && <td className={money}>{repair > 0 ? rs(repair) : <span className="text-gray-300">—</span>}</td>}
                       {!hideFinancials && <td className={`${money} font-bold`}>{rs(purchase + repair)}</td>}
                       {!hidePricing && <td className={money}>{v.selling_price ? rs(v.selling_price) : <span className="text-gray-300">—</span>}</td>}
+                      {!hidePricing && <td className={money}>{v.minimum_selling_price ? rs(v.minimum_selling_price) : <span className="text-gray-300">—</span>}</td>}
                       {/* Sanakhat: Done shows the day it was done and the days left until it is due again, Pending the days it has waited */}
                       <td data-testid="vehicle-row-sanakhat">
                         <span
@@ -1014,13 +1017,13 @@ export default function Inventory() {
                     )}
                     {!hidePricing && (
                       <div>
-                        <div className="text-slate-400">Selling</div>
+                        <div className="text-slate-400">MRP</div>
                         <div className="font-semibold text-slate-800">{v.selling_price ? formatNPR(v.selling_price) : "—"}</div>
                       </div>
                     )}
                     {!hidePricing && (
                       <div>
-                        <div className="text-slate-400">Min. Selling</div>
+                        <div className="text-slate-400">Selling</div>
                         <div className="font-semibold text-slate-800">{v.minimum_selling_price ? formatNPR(v.minimum_selling_price) : "—"}</div>
                       </div>
                     )}
