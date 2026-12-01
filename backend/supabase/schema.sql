@@ -329,6 +329,7 @@ create table if not exists "public"."sales" (
   "exchange_reg_no" varchar(50),
   "exchange_year" varchar(10),
   "exchange_vehicle_id" varchar(36),
+  "list_price" double precision,
   "helmet_given" boolean,
   "imported" boolean,
   "needs_review" boolean,
@@ -390,6 +391,7 @@ alter table "public"."sales" add column if not exists "exchange_model" varchar(1
 alter table "public"."sales" add column if not exists "exchange_reg_no" varchar(50);
 alter table "public"."sales" add column if not exists "exchange_year" varchar(10);
 alter table "public"."sales" add column if not exists "exchange_vehicle_id" varchar(36);
+alter table "public"."sales" add column if not exists "list_price" double precision;
 alter table "public"."sales" add column if not exists "helmet_given" boolean;
 alter table "public"."sales" add column if not exists "imported" boolean;
 alter table "public"."sales" add column if not exists "needs_review" boolean;

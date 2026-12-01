@@ -276,6 +276,7 @@ CREATE TABLE IF NOT EXISTS sales (
   exchange_year VARCHAR(10),
   -- The inventory entry created for the exchanged vehicle when the sale was recorded.
   exchange_vehicle_id VARCHAR(36),
+  list_price DOUBLE,  -- the vehicle's maximum price when it was sold
   helmet_given TINYINT(1),
   imported TINYINT(1),
   needs_review TINYINT(1),

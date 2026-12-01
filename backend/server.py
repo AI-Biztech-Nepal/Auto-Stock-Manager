@@ -465,6 +465,12 @@ SOCIAL_MEDIA_VEHICLE_FIELDS = {
 # restricted to admin / stock_supervisor.
 PARTS_ALLOWED_STATUSES = {"available", "in_repair", "scrap"}
 
+def _check_min_price(vehicle: dict, price) -> None:
+    """Nobody sells or books below a vehicle's minimum price. A vehicle without one has no floor."""
+    floor = vehicle.get("minimum_selling_price")
+    if floor and price is not None and price < floor - 0.005:
+        raise HTTPException(400, f"NPR {price:,.0f} is below this vehicle's minimum price of NPR {floor:,.0f}")
+
 def require(resource: str, action: str):
     async def _checker(cu: dict = Depends(get_current_user)):
         role = cu.get("role", "admin")
@@ -3250,6 +3256,8 @@ async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(re
     if not existing: raise HTTPException(404, "Vehicle not found")
     confirm_reused_registration = vehicle.confirm_reused_registration
     upd = {k: val for k, val in vehicle.model_dump(exclude={"confirm_reused_registration"}).items() if val is not None}
+    if cu.get("role") != "admin":
+        upd.pop("minimum_selling_price", None)  # otherwise anyone who can edit a vehicle could lower the floor
     if upd.get("registration_number") and upd["registration_number"].strip().lower() != (existing.get("registration_number") or "").strip().lower():
         # Same "ask before reusing a closed-out plate" rule as create_vehicle.
         dup_matches = await db.vehicles.find(
@@ -3300,18 +3308,23 @@ async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(re
             and not existing.get("selling_price") and upd.get("selling_price")):
         upd["status"] = "available"
 
+    new_sale = became_sold and not await db.sales.find_one({"vehicle_id": vid, "returned": {"$ne": True}})
+    if new_sale:
+        _check_min_price({**existing, **upd}, sale_price)
+
     r = await db.vehicles.update_one({"id": vid}, {"$set": upd})
     if r.matched_count == 0: raise HTTPException(404, "Vehicle not found")
     if any(k in upd for k in ("vendor_id", "linked_contact_type", "linked_contact_id")):
         await _sync_vendor_commission_expense({**existing, **upd})
 
-    if became_sold and not await db.sales.find_one({"vehicle_id": vid, "returned": {"$ne": True}}):
+    if new_sale:
         sale_date = upd.get("sold_date", existing.get("sold_date")) or datetime.now(timezone.utc).date().isoformat()
         await db.sales.insert_one({
             "id": str(uuid.uuid4()),
             "vehicle_id": vid,
             "customer_id": upd.get("customer_id", existing.get("customer_id")),
             "sale_price": sale_price,
+            "list_price": existing.get("selling_price") or sale_price,
             "extra_expenses": [],
             "expenses_total": 0,
             "total_amount": sale_price,
@@ -3380,15 +3393,20 @@ async def update_vehicle_status(vid: str, body: VehicleStatusUpdate, cu: dict = 
     if became_sold and not existing.get("selling_price"):
         upd["selling_price"] = sale_price
 
+    new_sale = became_sold and not await db.sales.find_one({"vehicle_id": vid, "returned": {"$ne": True}})
+    if new_sale:
+        _check_min_price(existing, sale_price)
+
     r = await db.vehicles.update_one({"id": vid}, {"$set": upd})
     if r.matched_count == 0: raise HTTPException(404, "Vehicle not found")
 
-    if became_sold and not await db.sales.find_one({"vehicle_id": vid, "returned": {"$ne": True}}):
+    if new_sale:
         await db.sales.insert_one({
             "id": str(uuid.uuid4()),
             "vehicle_id": vid,
             "customer_id": existing.get("customer_id"),
             "sale_price": sale_price,
+            "list_price": existing.get("selling_price") or sale_price,
             "extra_expenses": [],
             "expenses_total": 0,
             "total_amount": sale_price,
@@ -4215,6 +4233,7 @@ async def create_sale(sale: SaleCreate, cu: dict = Depends(require("sales", "cre
     elif v.get("status") == "reserved" and await db.bookings.find_one({"vehicle_id": sale.vehicle_id, "status": "active"}, {"_id": 0, "id": 1}):
         raise HTTPException(400, "Vehicle is booked — record the sale from its booking")
     if v.get("status") != ("reserved" if booking else "available"): raise HTTPException(400, f"Vehicle is already {v.get('status')}")
+    _check_min_price(v, sale.sale_price)
     # Sale-deed witness block — captured with the buyer when a new customer is entered
     # on the form. It is optional everywhere (the form does not require it either, for a
     # sale or a booking); a sale against an already-recorded customer sends nothing.
@@ -4238,6 +4257,7 @@ async def create_sale(sale: SaleCreate, cu: dict = Depends(require("sales", "cre
         "vehicle_id": sale.vehicle_id,
         "customer_id": sale.customer_id,
         "sale_price": sale.sale_price,
+        "list_price": v.get("selling_price"),  # the maximum price at the time: the discount is list_price - sale_price
         "extra_expenses": sale.extra_expenses,
         "expenses_total": expenses_total,
         "total_amount": total_amount,
@@ -4458,6 +4478,9 @@ async def update_sale(sid: str, sale: SaleUpdate, cu: dict = Depends(get_current
     if not existing: raise HTTPException(404, "Not found")
     v = await db.vehicles.find_one({"id": sale.vehicle_id}, {"_id": 0})
     if not v: raise HTTPException(404, "Vehicle not found")
+    changed_vehicle = sale.vehicle_id != existing.get("vehicle_id")
+    if changed_vehicle or sale.sale_price != existing.get("sale_price"):
+        _check_min_price(v, sale.sale_price)
     expenses_total = sum(float(e.get("amount", 0)) for e in sale.extra_expenses)
     total_amount = sale.sale_price + expenses_total
     # The exchange counts as paid at the valuation the form sends, or at the saved one when it does not send it.
@@ -4488,6 +4511,8 @@ async def update_sale(sid: str, sale: SaleUpdate, cu: dict = Depends(get_current
         "updated_by": cu.get("username"),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if changed_vehicle:
+        update_doc["list_price"] = v.get("selling_price")
     if sale.model_fields_set & SALE_WITNESS_FIELDS:
         update_doc.update({k: (getattr(sale, k) or "").strip() or None for k in SALE_WITNESS_FIELDS})
     if exchange_plan:
@@ -4582,6 +4607,7 @@ async def delete_sale(sid: str, cu: dict = Depends(get_current_user)):
     # Restore vehicle to available
     await db.vehicles.update_one({"id": s["vehicle_id"]}, {"$set": {
         "status": "available", "sold_date": None, "customer_id": None,
+        **({"selling_price": s["list_price"]} if s.get("list_price") else {}),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }})
     message = "Sale deleted, vehicle restored to available"
@@ -4682,6 +4708,7 @@ async def create_booking(body: BookingCreate, cu: dict = Depends(require("sales"
     if v.get("status") != "available": raise HTTPException(400, f"Vehicle is {v.get('status')} — only available vehicles can be booked")
     if not await db.customers.find_one({"id": body.customer_id}, {"_id": 0, "id": 1}): raise HTTPException(404, "Customer not found")
     if body.booking_amount < 0: raise HTTPException(400, "Booking amount can't be negative")
+    _check_min_price(v, body.agreed_price)
     now = datetime.now(timezone.utc).isoformat()
     # The receipt number is the next one in this company's own series (1, 2, 3 ...). Reading the last number and saving
     # the booking happen under one lock so two bookings made at the same moment can never get the same number.
@@ -4717,6 +4744,9 @@ async def update_booking(bid: str, body: BookingUpdate, cu: dict = Depends(requi
         raise HTTPException(404, "Customer not found")
     upd["updated_at"] = datetime.now(timezone.utc).isoformat()
     swap = upd.get("vehicle_id") and upd["vehicle_id"] != b["vehicle_id"]
+    price = upd.get("agreed_price", b.get("agreed_price"))
+    if swap or price != b.get("agreed_price"):
+        _check_min_price(await db.vehicles.find_one({"id": upd.get("vehicle_id") or b["vehicle_id"]}, {"_id": 0}) or {}, price)
     if swap:
         nv = await db.vehicles.find_one({"id": upd["vehicle_id"]}, {"_id": 0, "status": 1})
         if not nv: raise HTTPException(404, "Vehicle not found")
@@ -6801,6 +6831,7 @@ async def _run_startup_tasks():
             ("sales", "cost_at_sale", "DOUBLE"),  # what the items cost the shop when sold, so a later cost edit cannot change past profit
             ("vehicle_photos", "item_id", "VARCHAR(36)"),
             ("vehicles", "store", "VARCHAR(50)"),  # which store the vehicle stands in
+            ("sales", "list_price", "DOUBLE"),  # the vehicle's maximum price when it was sold
         ]
         for _tbl, _col, _type in _post_schema_cols:
             try:
@@ -6843,6 +6874,13 @@ async def _run_startup_tasks():
             logger.warning("Could not add vehicles.store; the Store field will not be saved", exc_info=True)
             import sqldb
             sqldb.TABLES["vehicles"]["columns"].discard("store")
+        # sales.list_price (the maximum price at the time of sale), the same way
+        try:
+            await db.execute_raw('ALTER TABLE sales ADD COLUMN IF NOT EXISTS list_price double precision')
+        except Exception:
+            logger.warning("Could not add sales.list_price; discounts will not be saved", exc_info=True)
+            import sqldb
+            sqldb.TABLES["sales"]["columns"].discard("list_price")
         # Supabase: the tables and columns come from backend/supabase/schema.sql; this only registers Finance's late-added ones.
         try:
             await finance_books.ensure_schema_postgres(db)

@@ -78,7 +78,7 @@ TABLES = {
                            "exchange_valuation", "exchange_brand", "exchange_model", "exchange_reg_no", "exchange_year",
                            "exchange_vehicle_id",
                            # a sale is of one vehicle (vehicle_id) or of one stock item (item_id + how many)
-                           "item_id", "quantity", "cost_at_sale"},
+                           "item_id", "quantity", "cost_at_sale", "list_price"},
               "bool_cols": {"returned", "helmet_given", "imported", "needs_review"}, "json_cols": {"extra_expenses"}},
     "items": {"columns": {"id", "company_id", "name", "sku", "category", "serial_number", "cost", "price", "quantity", "status",
                            "notes", "vendor_id", "created_by", "created_at", "updated_at"}},
