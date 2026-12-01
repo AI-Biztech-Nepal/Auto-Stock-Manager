@@ -84,6 +84,7 @@ function AddStaff({ ready, features, onClose, onAdded }) {
           <Field label="Email (used to sign in) *"><input type="email" value={f.email} onChange={set("email")} placeholder="name@email.com" className={inp} data-testid="new-user-email" autoComplete="off" /></Field>
           <Field label="Password *"><input type="password" value={f.password} onChange={set("password")} placeholder="Min 8 characters" className={inp} data-testid="new-user-password" autoComplete="new-password" /></Field>
         </div>
+        <p className="text-xs text-slate-500">This password is only for signing in to Stock Manager directly. To change an AIBIZTECH sign-in password, use Team Members on AIBIZTECH.</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={ghost}>Cancel</button>
           <button type="submit" disabled={busy} className={primary} data-testid="save-new-user-btn">{busy ? "Adding..." : "Add staff"}</button>
@@ -245,7 +246,7 @@ export default function StaffAccess() {
                   <input type="time" {...text("work_end")} aria-label="Work ends" disabled={!data.ready} />
                 </div>
               </div>
-              <Field label="New password"><input type="password" {...text("password")} placeholder="Leave empty to keep the current one" autoComplete="new-password" data-testid="edit-user-password" /></Field>
+              <div><Field label="New password"><input type="password" {...text("password")} placeholder="Leave empty to keep the current one" autoComplete="new-password" data-testid="edit-user-password" /></Field><p className="text-xs text-slate-500 mt-1">This password is only for signing in to Stock Manager directly. To change an AIBIZTECH sign-in password, use Team Members on AIBIZTECH.</p></div>
               <Field label="AiBizTech email (one-login from the portal)"><input type="email" {...text("portal_email")} placeholder="Only if different from the sign-in email" disabled={!data.portal_email_ready} data-testid="edit-user-portal-email" /></Field>
             </div>
 

@@ -3,12 +3,12 @@
 The portal (apps/aibiztech/lib/sso.ts) signs a pass that lives for a minute (HS256, SSO_SECRET, the same value on both
 sides) saying who signed in and for which business. This app trades it for its own session. It is deliberately narrow:
 
-  * the portal business(es) named in SSO_ORG_ID open the FIRST company here (the dealership whose data is live). For
-    these nothing is ever created: the person must already have a login in that company (the portal email is their sign-in
-    email, or an Admin typed it on their card in Settings > Staff & Access, "AiBizTech email"), and the role the portal
-    sends is not used.
+  * the portal business(es) named in SSO_ORG_ID open the FIRST company here (the dealership whose data is live). A
+    person who already has a login in that company (the portal email is their sign-in email, or an Admin typed it on their
+    card in Settings > Staff & Access, "AiBizTech email") opens it, and the role the portal sends is not used. Anyone else
+    gets a login there the first time, with the role the portal sends: the portal's Team Members decides who may enter.
   * a portal business listed in SSO_COMPANY_MAP ("<portal business id>:<company id here>", comma separated) opens that
-    existing company, under the same rules as the main one: nothing is created and the person must already have a login.
+    existing company, under the same rules as the main one. The company itself is never created for these.
   * every other portal business gets its OWN private company, never the first one. It is made the first time one of that
     business's admins opens the app; each of its people gets a login there the first time, with the role the portal sends.
     SSO_OWN_BUSINESSES=off turns this part off.
@@ -141,7 +141,8 @@ async def open_business(db, claims: dict, company_id: str, hash_password):
     user = await db.users.find_one({"id": user_id, "company_id": company_id}) or await find_account(db, email, company_id)
     if user:
         return user
-    if staff_access.ready and await db.staff_access.find_one({"id": user_id, "status": "removed"}, {"_id": 0, "id": 1}):
+    gone = [{"id": user_id}] + ([{"portal_email": email, "company_id": company_id}] if staff_access.portal_email_ready else [])
+    if staff_access.ready and any([await db.staff_access.find_one({**g, "status": "removed"}, {"_id": 0, "id": 1}) for g in gone]):
         raise HTTPException(403, "Your Stock Manager login was removed. Ask your admin.")
     # The username carries the business's id: the portal does not prove who owns an email address, so a login made here
     # must never take the plain address another business may need. The password is random: this login is portal-only.
@@ -163,9 +164,11 @@ def register(api_router, db, limiter, default_company_id, create_token, current_
         existing = claims["mapped"] or (first if claims["main"] else None)
         company_id = existing or business_company_id(claims["org_id"])
         current_company_id.set(company_id)
-        if existing:
-            user = await find_account(db, claims["email"], company_id)
-        else:
+        # a mistyped company id must not quietly become a new empty company
+        if existing and not await db.companies.find_one({"id": company_id}, {"_id": 0, "id": 1}):
+            raise HTTPException(503, "The Stock Manager company linked to your business was not found.")
+        user = await find_account(db, claims["email"], company_id) if existing else None
+        if not user:
             user = await open_business(db, claims, company_id, hash_password)
         if not user or user.get("role") == "platform_owner":
             raise HTTPException(403, f"No Stock Manager account is linked to {claims['email']}. An Admin can add that address "

@@ -105,9 +105,16 @@ def test_a_matching_sign_in_email_works_and_the_role_here_wins(app):
 
 
 @pytest.mark.parametrize("email", ["nobody@example.com", "stranger@example.com"])
-def test_no_account_here_means_no_entry_and_nothing_is_created(app, email):
-    r = app(sign(email=email))
-    assert r.status_code == 403 and email in r.json()["detail"]
+def test_a_new_team_member_gets_a_login_here_with_the_portal_role(app, email):
+    first = session(app(sign(email=email, role="social_media")))
+    assert (first["company_id"], first["role"]) == (COMPANY, "social_media")
+    assert first["user_id"] not in ("u1", "u2", "u3")  # never a login from another company
+    assert session(app(sign(email=email, role="admin")))["user_id"] == first["user_id"]
+    assert (app.db.users.writes, app.db.companies.writes) == (1, 0)
+
+
+def test_an_unknown_role_creates_nothing_in_an_existing_company(app):
+    assert app(sign(email="nobody@example.com", role="owner")).status_code == 403
     assert app.db.users.writes == app.db.companies.writes == 0
 
 
@@ -133,13 +140,22 @@ def test_another_business_gets_its_own_company_never_the_main_one(app):
     assert [s["business_name"] for s in app.db.settings.rows if s["company_id"] == mine] == ["Famous Traders"]
 
 
-def test_a_mapped_business_opens_its_existing_company_and_creates_nothing(app, monkeypatch):
+def test_a_mapped_company_that_does_not_exist_is_not_created(app, monkeypatch):
+    monkeypatch.setenv("SSO_COMPANY_MAP", f"{OTHER}:missing")
+    assert app(other()).status_code == 503
+    assert app.db.companies.writes == app.db.users.writes == 0
+
+
+def test_a_mapped_business_opens_its_existing_company(app, monkeypatch):
+    app.db.companies.rows.append({"id": "other", "name": "Other"})
+    app.db.settings.rows.append({"id": "s2", "company_id": "other"})
     monkeypatch.setenv("SSO_COMPANY_MAP", f" {OTHER.upper()} : other ")
     monkeypatch.setenv("SSO_OWN_BUSINESSES", "off")  # a mapped business is not an "own" one
     claims = session(app(other(email="stranger@example.com")))
     assert (claims["company_id"], claims["user_id"]) == ("other", "u3")
-    assert app(other(email="desk@example.com")).status_code == 403  # a login in another company does not count
     assert app.db.companies.writes == app.db.users.writes == app.db.settings.writes == 0
+    desk = session(app(other(email="desk@example.com")))  # a login in another company does not count
+    assert desk["company_id"] == "other" and desk["user_id"] != "u2"
     assert session(app(sign()))["company_id"] == COMPANY
 
 
