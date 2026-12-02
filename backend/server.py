@@ -35,6 +35,7 @@ import shop_sync
 import terms
 import assistant_api
 import storefront_sold
+import hanuman_levels
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -8767,5 +8768,14 @@ crm.register(api_router, db, require("marketing", "manage"), _sale_revenue)  # C
 # move is finished: delete backend/migration_tool.py and tools/run_migration.py, and delete this comment and the two lines below.
 import migration_tool
 migration_tool.register(api_router, db, get_current_user, logger, lambda: DB_BACKEND)
+
+# Hanuman in the AI Biz Tech Nepal portal: answers each person from only the data their access level allows (hanuman_levels.py)
+async def _hanuman_reply(system: str, messages: list) -> str:
+    contents = [genai_types.Content(role="model" if m["role"] == "assistant" else "user", parts=[genai_types.Part.from_text(text=m["text"])])
+                for m in messages]
+    return await _ai_text(system, contents, max_tokens=2048)
+
+hanuman_levels.register(api_router, db, limiter, _default_company_id, current_company_id, finance_summary, _hanuman_reply,
+                        MARKDOWN_NOTE, portal_bridge.enforce_feature)
 
 app.include_router(api_router)
