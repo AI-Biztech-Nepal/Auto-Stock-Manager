@@ -33,11 +33,12 @@ const Dash = () => <span className="text-gray-300">—</span>;
 export const cancelledOn = (b) => (b.cancelled_at || "").slice(0, 10);
 const keptOf = (b) => b.retained_amount || 0;
 
-// The cells line up with the Sales table's columns: SN, Date, Vehicle, Customer, Transfer, Sale Price, Cost Price, Profit,
-// Dues (the price less the deposit, with the deposit under it), Status ("Booked").
+// The cells line up with the Sales table's columns: SN, Date, Vehicle, Customer, Transfer, Cost Price, Offered Price, Sale Price
+// (the agreed price), Discount, Profit, Dues (the price less the deposit, with the deposit under it), Status ("Booked").
 export function BookedTableRow({ b, index, cost, onOpen }) {
   const agreed = agreedOf(b);
   const dues = duesOf(b);
+  const offered = b.vehicle_selling_price || null; // the vehicle's offered price
   return (
     <tr data-testid="booking-row" onClick={() => onOpen(b)} className="cursor-pointer">
       <td className="text-gray-500">{index}</td>
@@ -51,8 +52,10 @@ export function BookedTableRow({ b, index, cost, onOpen }) {
         {b.customer_contact && <div className="text-xs text-gray-400">{b.customer_contact}</div>}
       </td>
       <td><Dash /></td>
-      <td className="text-right font-medium text-gray-800 whitespace-nowrap">{agreed != null ? formatNPR(agreed) : <Dash />}</td>
       <td className="text-right font-medium text-gray-800 whitespace-nowrap" data-testid="booking-cost-price">{cost != null ? formatNPR(cost) : <Dash />}</td>
+      <td className="text-right text-gray-700 whitespace-nowrap">{offered ? formatNPR(offered) : <Dash />}</td>
+      <td className="text-right font-medium text-gray-800 whitespace-nowrap">{agreed != null ? formatNPR(agreed) : <Dash />}</td>
+      <td className="text-right whitespace-nowrap">{offered && agreed != null && offered > agreed ? <span className="text-amber-700">{formatNPR(offered - agreed)}</span> : <Dash />}</td>
       <td className="text-right"><Dash /></td>
       <td className="text-right whitespace-nowrap" data-testid="booking-dues">
         {dues > 0 ? <span className="font-semibold text-red-600">{formatNPR(dues)}</span> : <Dash />}
@@ -80,6 +83,8 @@ export function CancelledTableRow({ b, index, onOpen }) {
         {b.customer_contact && <div className="text-xs text-gray-400">{b.customer_contact}</div>}
       </td>
       <td><Dash /></td>
+      <td className="text-right"><Dash /></td>
+      <td className="text-right"><Dash /></td>
       <td className="text-right"><Dash /></td>
       <td className="text-right"><Dash /></td>
       <td className="text-right font-bold whitespace-nowrap" data-testid="cancelled-kept">

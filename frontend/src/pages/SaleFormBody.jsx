@@ -37,6 +37,22 @@ const Static = ({ label, value }) => (
 // the sale and, for the exchange, the old vehicle's Inventory entry). readOnly: nothing can be changed. attempted: Save was
 // pressed, so the fields still missing are marked. compact: leave out the Payment, Exchange and Extra expenses sections and
 // the Vehicle pass date (the new Sale Vehicle form; a recorded sale still shows them).
+// Under the sale price: the vehicle's offered price, the discount this price gives, and the lowest it may go (its discounted price).
+// The server refuses a price below that lowest one; this only says so while typing.
+function DiscountLine({ vehicle, price }) {
+  const mrp = vehicle?.selling_price || 0, lowest = vehicle?.minimum_selling_price || 0;
+  if (!mrp && !lowest) return null;
+  const below = lowest && price && price < lowest;
+  const discount = mrp && price ? mrp - price : 0;
+  return (
+    <p className={`mt-1 text-xs ${below ? "font-semibold text-red-700" : "text-slate-500"}`} data-testid="sale-discount-line">
+      {below
+        ? `Below the lowest price: ${formatNPR(lowest)}`
+        : [mrp && `Offered ${formatNPR(mrp)}`, discount > 0 && `discount ${formatNPR(discount)}`, lowest && `lowest ${formatNPR(lowest)}`].filter(Boolean).join(" · ")}
+    </p>
+  );
+}
+
 export default function SaleFormBody({ f, booking = null, sale = null, readOnly = false, attempted = false, compact = false }) {
   const { form, set } = f;
   const existing = !!sale;
@@ -169,6 +185,7 @@ export default function SaleFormBody({ f, booking = null, sale = null, readOnly 
             <label htmlFor="sv-sale_price" className={LBL}>Sale price <span className="text-red-600">*</span></label>
             <Money id="sv-sale_price" testid="sale-price-input" value={form.sale_price} onChange={v => set({ sale_price: v })} error={bad("sv-sale_price")} />
             {bad("sv-sale_price") && <p className="mt-1 text-xs font-semibold text-red-700">Enter the price it is sold for</p>}
+            {!bad("sv-sale_price") && <DiscountLine vehicle={(f.vehicles || []).find(x => x.id === (booking?.vehicle_id || form.vehicle_id))} price={Number(form.sale_price) || 0} />}
           </div>
           <div>
             <span className={LBL}>Sold by</span>

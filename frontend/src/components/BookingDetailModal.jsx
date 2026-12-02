@@ -102,7 +102,7 @@ export default function BookingDetailModal({ booking: b, isAdmin, actions, onClo
               <Row label="Registration">{vehicle?.registration_number || dash}</Row>
               <Row label="Color">{vehicle?.color || dash}</Row>
               <Row label="Ownership">{vehicle ? formatOwnership(vehicle.ownership_number) : dash}</Row>
-              <Row label="Selling Price">{vehicle?.selling_price ? formatNPR(vehicle.selling_price) : dash}</Row>
+              <Row label="Offered Price">{vehicle?.selling_price ? formatNPR(vehicle.selling_price) : dash}</Row>
               {vehicle?.total_investment != null && <Row label="Cost Price">{formatNPR(vehicle.total_investment)}</Row>}
             </Card>
             <Card title="Customer" testid="booking-customer-details">

@@ -469,7 +469,7 @@ def _check_min_price(vehicle: dict, price) -> None:
     """Nobody sells or books below a vehicle's minimum price. A vehicle without one has no floor."""
     floor = vehicle.get("minimum_selling_price")
     if floor and price is not None and price < floor - 0.005:
-        raise HTTPException(400, f"NPR {price:,.0f} is below this vehicle's minimum price of NPR {floor:,.0f}")
+        raise HTTPException(400, f"NPR {price:,.0f} is below this vehicle's discounted price (the lowest it may go for) of NPR {floor:,.0f}")
 
 def require(resource: str, action: str):
     async def _checker(cu: dict = Depends(get_current_user)):
@@ -2503,6 +2503,8 @@ async def create_vehicle(vehicle: VehicleCreate, cu: dict = Depends(require_any(
         vehicle.status = "unlisted"  # hidden from the storefront until an admin prices it
     elif vehicle.purchase_price is None or not vehicle.purchase_date or not vehicle.purchase_source:
         raise HTTPException(422, "Purchase price, purchase date and purchase source are required")
+    if role != "admin":
+        vehicle.minimum_selling_price = None  # only an admin sets the lowest price, the same as on edit (update_vehicle)
     if vehicle.status == "available" and not vehicle.selling_price:
         vehicle.status = "unlisted"  # no price yet — adding one later relists it (see update_vehicle)
     existing = await _vehicle_holding_plate(vehicle.registration_number)

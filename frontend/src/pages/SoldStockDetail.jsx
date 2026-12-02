@@ -237,7 +237,7 @@ export default function SoldStockDetail() {
           isBooked && booking && { label: "Booking Amount", value: formatNPR(booking.booking_amount), bold: true },
           !hideFinancials && { label: "Purchase Price", value: formatNPR(vehicle.purchase_price) },
           { label: "Total Expenses", value: formatNPR(vehicle.total_expenses), clickable: true },
-          !isPartsOnly && { label: "Selling Price", value: formatNPR(vehicle.selling_price), bold: true },
+          !isPartsOnly && { label: "Offered Price", value: formatNPR(vehicle.selling_price), bold: true },
           !hideFinancials && { label: isBooked ? "Expected Profit" : "Realized Profit", value: vehicle.expected_profit !== null ? formatNPR(vehicle.expected_profit) : "N/A", highlight: vehicle.profit_margin !== null, profit: true },
         ].filter(Boolean).map(c => (
           <div
