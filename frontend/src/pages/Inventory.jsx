@@ -205,7 +205,7 @@ export default function Inventory() {
 
   // Dedicated report popup for each summary tile above — null | "all" | "investment" | "locked" | "selling".
   const [summaryModalView, setSummaryModalView] = useState(null);
-  const SUMMARY_MODAL_TITLE = { all: "All Vehicles", investment: "Total Investment", locked: "Locked Capital", selling: "Total MRP" };
+  const SUMMARY_MODAL_TITLE = { all: "All Vehicles", investment: "Total Investment", locked: "Locked Capital", selling: "Total Offered Price" };
   const summaryModalRows = useMemo(() => {
     if (summaryModalView === "investment") return [...filtered].sort((a, b) => (b.total_investment || 0) - (a.total_investment || 0));
     if (summaryModalView === "locked") return filtered.filter(v => v.status === "available").sort((a, b) => (b.total_investment || 0) - (a.total_investment || 0));
@@ -718,7 +718,7 @@ export default function Inventory() {
             { label: "Total Vehicles", value: filtered.length, icon: Package, color: "text-blue-600", view: "all" },
             !hideFinancials && { label: "Total Investment", value: formatNPR(totalInvestment), icon: Wallet, color: "text-indigo-600", view: "investment" },
             !hideFinancials && { label: "Locked Capital", value: formatNPR(lockedCapital), icon: Lock, color: "text-purple-600", view: "locked" },
-            !hidePricing && { label: "Total MRP", value: formatNPR(totalSellingPrice), icon: DollarSign, color: "text-green-600", view: "selling" },
+            !hidePricing && { label: "Total Offered Price", value: formatNPR(totalSellingPrice), icon: DollarSign, color: "text-green-600", view: "selling" },
           ].filter(Boolean).map(c => (
             <button
               type="button"
@@ -842,8 +842,8 @@ export default function Inventory() {
                   {!hideFinancials && <th className="text-right" title="Amount in Rs.">Purchase Price</th>}
                   {!hideFinancials && <th className="text-right" title="In Rs.: expenses, job cards, accessories and Sanakhat cost added after buying">Repair Price</th>}
                   {!hideFinancials && <th className="text-right" title="In Rs.: purchase + repair">Cost Price</th>}
-                  {!hidePricing && <th className="text-right" title="In Rs.: the price customers see (website, chat). A sale can be discounted from it down to the Selling Price.">MRP</th>}
-                  {!hidePricing && <th className="text-right" title="In Rs.: the lowest price this vehicle may be sold or booked for">Selling Price</th>}
+                  {!hidePricing && <th className="text-right" title="In Rs.: the price offered to customers (website, chat). A sale can be discounted from it down to the Discounted Price.">Offered Price</th>}
+                  {!hidePricing && <th className="text-right" title="In Rs.: the lowest price this vehicle may be sold or booked for, after discount">Discounted Price</th>}
                   <th title={`Once done, the days left until it is due again (every ${SANAKHAT_CYCLE_DAYS} days)`}>Sanakhat</th>
                   <th>Status</th>
                   <th title="How long it has been in stock: days since it was bought, and its stock-age group">Stock Age</th>
@@ -1017,13 +1017,13 @@ export default function Inventory() {
                     )}
                     {!hidePricing && (
                       <div>
-                        <div className="text-slate-400">MRP</div>
+                        <div className="text-slate-400">Offered</div>
                         <div className="font-semibold text-slate-800">{v.selling_price ? formatNPR(v.selling_price) : "—"}</div>
                       </div>
                     )}
                     {!hidePricing && (
                       <div>
-                        <div className="text-slate-400">Selling</div>
+                        <div className="text-slate-400">Discounted</div>
                         <div className="font-semibold text-slate-800">{v.minimum_selling_price ? formatNPR(v.minimum_selling_price) : "—"}</div>
                       </div>
                     )}

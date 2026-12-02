@@ -489,8 +489,10 @@ export default function Sales() {
                     <th>Vehicle</th>
                     <th>Customer</th>
                     <th>Transfer</th>
-                    <th className="text-right">Sale Price</th>
                     <th className="text-right" title="The vehicle's overall cost: purchase price + expenses + accessories">Cost Price</th>
+                    <th className="text-right" title="The vehicle's offered price when it was sold">Offered Price</th>
+                    <th className="text-right">Sale Price</th>
+                    <th className="text-right" title="Offered price less the sale price">Discount</th>
                     <th className="text-right" title="What the sale earned: the sale price less the vehicle's overall cost (what was kept, for a returned sale)">Profit</th>
                     <th className="text-right" title="What the customer still owes on the sale (for a booked vehicle: the agreed price less the deposit)">Dues</th>
                     <th>Status</th>
@@ -526,8 +528,10 @@ export default function Sales() {
                         <td className="whitespace-nowrap">
                           {s.returned ? <span className="text-gray-300">—</span> : <TransferStatus vehicle={v} editable={isAdmin} onChange={updateTransfer} />}
                         </td>
-                        <td className="text-right font-medium text-gray-800 whitespace-nowrap">{formatNPR(s.sale_price)}</td>
                         <td className="text-right font-medium text-gray-800 whitespace-nowrap" data-testid="sale-cost-price">{cost != null ? formatNPR(cost) : <span className="text-gray-300">—</span>}</td>
+                        <td className="text-right text-gray-700 whitespace-nowrap" data-testid="sale-offered-price">{s.list_price ? formatNPR(s.list_price) : <span className="text-gray-300">—</span>}</td>
+                        <td className="text-right font-medium text-gray-800 whitespace-nowrap">{formatNPR(s.sale_price)}</td>
+                        <td className="text-right whitespace-nowrap" data-testid="sale-discount">{s.list_price && s.list_price > s.sale_price ? <span className="text-amber-700">{formatNPR(s.list_price - s.sale_price)}</span> : <span className="text-gray-300">—</span>}</td>
                         <td className="text-right font-bold whitespace-nowrap" data-testid="sale-profit">
                           {s.profit != null ? <span className={s.profit < 0 ? "text-red-600" : "text-green-700"}>{formatNPR(s.profit)}</span> : <span className="text-gray-300 font-normal">—</span>}
                         </td>

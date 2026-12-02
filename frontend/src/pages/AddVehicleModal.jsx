@@ -201,13 +201,13 @@ export function VehicleFormBody({
               )}
               {!hidePricing && (
                 <div>
-                  <label htmlFor="pv-selling" className={LBL}>MRP</label>
+                  <label htmlFor="pv-selling" className={LBL}>Offered price</label>
                   <Money id="pv-selling" value={form.selling_price} onChange={v => set({ selling_price: v })} placeholder={readOnly ? "Not set" : "0"} />
                 </div>
               )}
               {!hideCost && !hidePricing && (
                 <div>
-                  <label htmlFor="pv-minimum" className={LBL}>Selling price <span className="font-normal text-slate-400">(lowest)</span></label>
+                  <label htmlFor="pv-minimum" className={LBL}>Discounted price <span className="font-normal text-slate-400">(lowest)</span></label>
                   <Money id="pv-minimum" testid="minimum-selling-price-input" value={form.minimum_selling_price} onChange={v => set({ minimum_selling_price: v })} placeholder={readOnly ? "Not set" : "0"} />
                 </div>
               )}
@@ -216,7 +216,7 @@ export function VehicleFormBody({
                 <select id="pv-status" data-testid={editing ? "edit-status-select" : "add-status-select"} value={form.status ?? ""} onChange={e => set({ status: e.target.value })} className={`${BOX} ${OK}`}>
                   {statusOptions.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
-                {!readOnly && <p className="mt-1 text-xs text-slate-500">Available needs an MRP</p>}
+                {!readOnly && <p className="mt-1 text-xs text-slate-500">Available needs an offered price</p>}
               </div>
             </div>
           </section>
@@ -540,7 +540,7 @@ export function AddVehicleModal({ form, setForm, onClose, onSubmit, saving, phot
                   <div className="text-lg font-extrabold text-slate-900" style={{ fontFamily: "Manrope, sans-serif" }} data-testid="purchase-cost">{formatNPR(cost)}</div>
                 </div>
                 <div className="hidden sm:block">
-                  <div className="text-[11px] font-semibold text-slate-500">MRP</div>
+                  <div className="text-[11px] font-semibold text-slate-500">Offered price</div>
                   <div className="text-lg font-extrabold text-slate-900" style={{ fontFamily: "Manrope, sans-serif" }}>{selling ? formatNPR(selling) : "Not set"}</div>
                 </div>
                 <div>

@@ -37,7 +37,7 @@ const Static = ({ label, value }) => (
 // the sale and, for the exchange, the old vehicle's Inventory entry). readOnly: nothing can be changed. attempted: Save was
 // pressed, so the fields still missing are marked. compact: leave out the Payment, Exchange and Extra expenses sections and
 // the Vehicle pass date (the new Sale Vehicle form; a recorded sale still shows them).
-// Under the sale price: the vehicle's MRP, the discount this price gives, and the lowest it may go (its Selling Price).
+// Under the sale price: the vehicle's offered price, the discount this price gives, and the lowest it may go (its discounted price).
 // The server refuses a price below that lowest one; this only says so while typing.
 function DiscountLine({ vehicle, price }) {
   const mrp = vehicle?.selling_price || 0, lowest = vehicle?.minimum_selling_price || 0;
@@ -48,7 +48,7 @@ function DiscountLine({ vehicle, price }) {
     <p className={`mt-1 text-xs ${below ? "font-semibold text-red-700" : "text-slate-500"}`} data-testid="sale-discount-line">
       {below
         ? `Below the lowest price: ${formatNPR(lowest)}`
-        : [mrp && `MRP ${formatNPR(mrp)}`, discount > 0 && `discount ${formatNPR(discount)}`, lowest && `lowest ${formatNPR(lowest)}`].filter(Boolean).join(" · ")}
+        : [mrp && `Offered ${formatNPR(mrp)}`, discount > 0 && `discount ${formatNPR(discount)}`, lowest && `lowest ${formatNPR(lowest)}`].filter(Boolean).join(" · ")}
     </p>
   );
 }

@@ -469,7 +469,7 @@ def _check_min_price(vehicle: dict, price) -> None:
     """Nobody sells or books below a vehicle's minimum price. A vehicle without one has no floor."""
     floor = vehicle.get("minimum_selling_price")
     if floor and price is not None and price < floor - 0.005:
-        raise HTTPException(400, f"NPR {price:,.0f} is below this vehicle's selling price (the lowest it may go for) of NPR {floor:,.0f}")
+        raise HTTPException(400, f"NPR {price:,.0f} is below this vehicle's discounted price (the lowest it may go for) of NPR {floor:,.0f}")
 
 def require(resource: str, action: str):
     async def _checker(cu: dict = Depends(get_current_user)):
