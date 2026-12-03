@@ -86,9 +86,12 @@ function Seg({ value, onChange, options, label, testid }) {
 export function VehicleFormBody({
   form, setForm, photos = [], setPhotos = () => {}, docPhotos = EMPTY_DOC_PHOTOS, setDocPhotos = () => {},
   basicOnly = false, vehicles = [], editing = false, readOnly = false, attempted = false, existingDocs = {},
-  hideCost = false, hidePricing = false, sanakhatNote = null,
+  hideCost = false, hidePricing = false, sanakhatNote = null, withDates = false,
 }) {
-  const { features } = useAuth();
+  const { features, user } = useAuth();
+  // The offered and lowest prices are Admin's to set (the server drops them from anyone else's save)
+  const lockOffered = user?.role === "stock_supervisor";
+  const lockLowest = !!user?.role && user.role !== "admin";
   const vehiclePack = featureOn(features, "stock.vehicles");
   const sanakhatPack = vehiclePack && featureOn(features, "stock.sanakhat");
   const [selected, setSelected] = useState(() => new Set());
@@ -202,13 +205,18 @@ export function VehicleFormBody({
               {!hidePricing && (
                 <div>
                   <label htmlFor="pv-selling" className={LBL}>Offered price</label>
-                  <Money id="pv-selling" value={form.selling_price} onChange={v => set({ selling_price: v })} placeholder={readOnly ? "Not set" : "0"} />
+                  <fieldset disabled={lockOffered} className="min-w-0 m-0 p-0 border-0">
+                    <Money id="pv-selling" value={form.selling_price} onChange={v => set({ selling_price: v })} placeholder={readOnly || lockOffered ? "Not set" : "0"} />
+                  </fieldset>
+                  {lockOffered && !readOnly && <p className="mt-1 text-xs text-slate-500">Admin sets this price</p>}
                 </div>
               )}
               {!hideCost && !hidePricing && (
                 <div>
                   <label htmlFor="pv-minimum" className={LBL}>Discounted price <span className="font-normal text-slate-400">(lowest)</span></label>
-                  <Money id="pv-minimum" testid="minimum-selling-price-input" value={form.minimum_selling_price} onChange={v => set({ minimum_selling_price: v })} placeholder={readOnly ? "Not set" : "0"} />
+                  <fieldset disabled={lockLowest} className="min-w-0 m-0 p-0 border-0">
+                    <Money id="pv-minimum" testid="minimum-selling-price-input" value={form.minimum_selling_price} onChange={v => set({ minimum_selling_price: v })} placeholder={readOnly || lockLowest ? "Not set" : "0"} />
+                  </fieldset>
                 </div>
               )}
               <div>
@@ -219,6 +227,24 @@ export function VehicleFormBody({
                 {!readOnly && <p className="mt-1 text-xs text-slate-500">Available needs an offered price</p>}
               </div>
             </div>
+          </section>
+        )}
+
+        {basicOnly && withDates && (
+          <section id="pv-section-dates" className={SECTION}>
+            <h3 className={H2} style={{ fontFamily: "Manrope, sans-serif" }}>Dates</h3>
+            <fieldset disabled={readOnly} className={`${GRID} min-w-0 m-0 p-0 border-0`}>
+              <div>
+                <span className={LBL}>Purchase date (BS)</span>
+                <BSDatePicker value={form.purchase_date || ""} onChange={val => set({ purchase_date: val })} triggerClassName={`${DATE_BOX} ${OK}`} />
+              </div>
+              {sanakhatPack && (
+                <div>
+                  <span className={LBL}>Sanaakhat date (BS)</span>
+                  <BSDatePicker value={form.sanakhat_date || ""} onChange={val => set({ sanakhat_date: val })} triggerClassName={`${DATE_BOX} ${OK}`} />
+                </div>
+              )}
+            </fieldset>
           </section>
         )}
 
@@ -450,7 +476,7 @@ export function VehicleFormBody({
 
 // onImport: opens the Import Stock page; left out for roles that may not use it.
 // The other props are VehicleFormBody's: the form, its photos and the stock list.
-export function AddVehicleModal({ form, setForm, onClose, onSubmit, saving, photos, setPhotos, docPhotos, setDocPhotos, basicOnly = false, onImport, vehicles = [] }) {
+export function AddVehicleModal({ form, setForm, onClose, onSubmit, saving, photos, setPhotos, docPhotos, setDocPhotos, basicOnly = false, withDates = false, onImport, vehicles = [] }) {
   const [attempted, setAttempted] = useState(false);
   const [active, setActive] = useState("vehicle");
 
@@ -526,7 +552,7 @@ export function AddVehicleModal({ form, setForm, onClose, onSubmit, saving, phot
             <div onScroll={onScroll} className="flex-1 min-w-0 overflow-y-auto">
               <VehicleFormBody
                 form={form} setForm={setForm} photos={photos} setPhotos={setPhotos} docPhotos={docPhotos} setDocPhotos={setDocPhotos}
-                basicOnly={basicOnly} vehicles={vehicles} attempted={attempted}
+                basicOnly={basicOnly} withDates={withDates} vehicles={vehicles} attempted={attempted}
               />
             </div>
           </div>

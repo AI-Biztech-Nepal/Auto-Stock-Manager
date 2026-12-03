@@ -79,13 +79,32 @@ def passed(code):
 
 def test_role_behaviour_is_unchanged_without_a_record(call):
     assert passed(call("GET", "/leads", record=False))
-    assert call("GET", "/jobs", record=False) == 403
+    assert call("GET", "/sanakhat/vehicles", record=False) == 403
     assert call("GET", "/reports/financial", record=False) == 403
 
 
+# What each role may and may not do, as the business set it out
+@pytest.mark.parametrize("role,method,path,allowed", [
+    ("stock_supervisor", "GET", "/jobs", True), ("stock_supervisor", "GET", "/spare-parts", True),
+    ("stock_supervisor", "PUT", "/sales/1", True), ("stock_supervisor", "POST", "/bookings/1/cancel", True),
+    ("stock_supervisor", "GET", "/customers", True), ("stock_supervisor", "GET", "/vendors", False),
+    ("stock_supervisor", "POST", "/team", False), ("stock_supervisor", "GET", "/sanakhat/vehicles", False),
+    ("stock_supervisor", "DELETE", "/sales/1", False), ("stock_supervisor", "DELETE", "/vehicles/1", False),
+    ("stock_supervisor", "GET", "/reports/financial", False),
+    ("parts_supervisor", "PUT", "/vehicles/1", True), ("parts_supervisor", "GET", "/warranties", True),
+    ("parts_supervisor", "GET", "/vendors", True), ("parts_supervisor", "POST", "/team", False),
+    ("parts_supervisor", "GET", "/sales", False), ("parts_supervisor", "GET", "/customers", False),
+    ("social_media", "GET", "/leads", True), ("social_media", "GET", "/visits/summary", True),
+    ("social_media", "PUT", "/vehicles/1", False), ("social_media", "GET", "/sales", False),
+    ("social_media", "DELETE", "/crm/customers/1", False),
+])
+def test_role_table(call, role, method, path, allowed):
+    assert passed(call(method, path, role=role, record=False)) is allowed
+
+
 def test_granting_a_section_opens_it_past_the_role(call):
-    assert passed(call("GET", "/jobs", access={"jobs": "view"}))
-    assert call("POST", "/jobs", access={"jobs": "view"}) == 403
+    assert passed(call("GET", "/jobs", role="social_media", access={"jobs": "view"}))
+    assert call("POST", "/jobs", role="social_media", access={"jobs": "view"}) == 403
     assert passed(call("GET", "/reports/financial", access={"reports": "view"}))
     assert passed(call("GET", "/fin/books", role="parts_supervisor", access={"finance": "view"}))
 

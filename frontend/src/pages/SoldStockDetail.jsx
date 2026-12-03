@@ -13,7 +13,8 @@ import HoverADDate from "../components/HoverADDate";
 import WarrantyHistory from "../components/WarrantyHistory";
 import { useAuth } from "../context/AuthContext";
 import useGoBack from "../hooks/useGoBack";
-import { canEditSaleStatuses } from "../utils/permissions";
+import { canEditSaleStatuses, canEditSales } from "../utils/permissions";
+import BSDatePicker from "../components/BSDatePicker";
 
 const daysToSell = (v) => {
   if (!v.purchase_date || !v.sold_date) return null;
@@ -39,7 +40,8 @@ export default function SoldStockDetail() {
   const isAdmin = user?.role === "admin";
   const isFrontDesk = user?.role === "stock_supervisor";
   const isPartsOnly = user?.role === "parts_supervisor";
-  const hideFinancials = isFrontDesk || isPartsOnly;
+  const hideFinancials = isPartsOnly;
+  const canEditSale = canEditSales(user?.role);
 
   const [vehicle, setVehicle] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -62,9 +64,9 @@ export default function SoldStockDetail() {
 
   // The sale behind this sold vehicle — powers the Edit / Delete Sale actions.
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canEditSale) return;
     api.get(`/vehicles/${id}/active-sale`).then(r => setActiveSale(r.data)).catch(() => {});
-  }, [id, isAdmin]);
+  }, [id, canEditSale]);
 
   // A booked vehicle: its active booking (deposit, how it was paid, receipt, customer ...) and the form its buttons open.
   const isBooked = vehicle?.status === "reserved";
@@ -80,7 +82,7 @@ export default function SoldStockDetail() {
   // The booking was made a sale from here: the page is now the sold vehicle's, with its sale.
   const afterBookingSold = () => {
     fetchVehicle();
-    if (isAdmin) api.get(`/vehicles/${id}/active-sale`).then(r => setActiveSale(r.data)).catch(() => {});
+    if (canEditSale) api.get(`/vehicles/${id}/active-sale`).then(r => setActiveSale(r.data)).catch(() => {});
   };
   const deleteBooking = async () => {
     if (!booking || !window.confirm("Delete this booking record? Use Cancel instead if the customer is cancelling.")) return;
@@ -118,6 +120,18 @@ export default function SoldStockDetail() {
     } catch {
       setVehicle(v => ({ ...v, sanakhat_status: prev }));
       toast.error("Couldn't update sanakhat status");
+    }
+  };
+
+  const updateSanakhatDate = async (date) => {
+    const prev = vehicle.sanakhat_date;
+    setVehicle(v => ({ ...v, sanakhat_date: date }));
+    try {
+      await api.patch(`/vehicles/${id}/sale-statuses`, { sanakhat_date: date || "" });
+      toast.success("Sanakhat date saved");
+    } catch {
+      setVehicle(v => ({ ...v, sanakhat_date: prev }));
+      toast.error("Couldn't save the Sanakhat date");
     }
   };
 
@@ -190,11 +204,11 @@ export default function SoldStockDetail() {
             <>
               <button onClick={() => setBookingView("sale")} className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors" data-testid="booking-record-sale-btn"><Pencil size={14} /> Edit</button>
               <button onClick={() => setReceipt(booking)} className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors" data-testid="booking-receipt-btn"><Printer size={14} /> Receipt</button>
-              {isAdmin && <button onClick={() => setBookingView("cancel")} className="flex items-center gap-1.5 px-3 py-2 border border-amber-200 text-amber-700 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors" data-testid="booking-withdraw-btn"><Undo2 size={14} /> Cancel</button>}
+              {canEditSale && <button onClick={() => setBookingView("cancel")} className="flex items-center gap-1.5 px-3 py-2 border border-amber-200 text-amber-700 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors" data-testid="booking-withdraw-btn"><Undo2 size={14} /> Cancel</button>}
               {isAdmin && <button onClick={deleteBooking} className="flex items-center gap-1.5 px-3 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors" data-testid="booking-delete-btn"><Trash2 size={14} /> Delete</button>}
             </>
           )}
-          {isAdmin && activeSale && (
+          {canEditSale && activeSale && (
             <button onClick={() => setEditTick(t => t + 1)} className="flex items-center gap-1.5 px-3 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors" data-testid="edit-sale-btn"><Pencil size={14} /> Edit</button>
           )}
           {isAdmin && vehicle.status === "sold" && (
@@ -315,6 +329,11 @@ export default function SoldStockDetail() {
           <Row label="Purchase Date"><span className="text-sm font-medium text-slate-900 sm:text-right"><HoverADDate date={vehicle.purchase_date} /></span></Row>
           <Row label="Sold Date"><span className="text-sm font-medium text-slate-900 sm:text-right">{vehicle.sold_date ? <HoverADDate date={vehicle.sold_date} /> : "—"}</span></Row>
           <Row label="Days to Sell"><span className="text-sm font-medium text-slate-900 sm:text-right">{daysToSell(vehicle) ?? "—"}</span></Row>
+          {canEditSaleStatuses(user?.role) && (
+            <Row label="Sanakhat Date">
+              <div className="w-44" data-testid="sold-sanakhat-date"><BSDatePicker value={(vehicle.sanakhat_date || "").slice(0, 10)} onChange={updateSanakhatDate} /></div>
+            </Row>
+          )}
           <Row label="Sanakhat">
             {canEditSaleStatuses(user?.role) ? (
               <select
@@ -342,7 +361,7 @@ export default function SoldStockDetail() {
       )}
 
       {/* The sale itself (buyer, payment, expenses) and its edit form, here instead of on a page of its own. */}
-      {isAdmin && activeSale && <SaleDetail embedded saleId={activeSale.id} editTick={editTick} onSaved={afterSaleSaved} />}
+      {canEditSale && activeSale && <SaleDetail embedded saleId={activeSale.id} editTick={editTick} onSaved={afterSaleSaved} />}
 
       <Link to={`/inventory/${id}`} className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
         Open full vehicle record (photos, documents, expenses) <ExternalLink size={13} />

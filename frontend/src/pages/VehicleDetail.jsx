@@ -9,7 +9,7 @@ import { VehicleFormBody, vehicleMissing } from "./AddVehicleModal";
 import HoverADDate from "../components/HoverADDate";
 import { useAuth } from "../context/AuthContext";
 import { featureOn } from "../utils/permissions";
-import { hasFullVehicleAccess, canManageVehiclePhotos, hidesVehiclePricing, isBasicStockRole, PARTS_ALLOWED_VEHICLE_STATUSES } from "../utils/permissions";
+import { hasFullVehicleAccess, canManageVehiclePhotos, hidesVehiclePricing, hidesVehicleCost, isBasicStockRole, isPartsVehicleRole, PARTS_ALLOWED_VEHICLE_STATUSES } from "../utils/permissions";
 import { PhotoCropperModal } from "../components/PhotoCropperModal";
 import { usePhotoCropQueue } from "../hooks/usePhotoCropQueue";
 import { resizeImageFile } from "../utils/resizeImage";
@@ -53,8 +53,9 @@ export function VehicleDetailModal({ id, onClose }) {
   const isFrontDesk = user?.role === "stock_supervisor";
   const isPartsOnly = user?.role === "parts_supervisor";
   const hidePricing = hidesVehiclePricing(user?.role);
-  const hideFinancials = isFrontDesk || hidePricing;
+  const hideFinancials = hidesVehicleCost(user?.role);
   const canManageStock = hasFullVehicleAccess(user?.role);
+  const partsBasic = isPartsVehicleRole(user?.role);
   const canManagePhotos = canManageVehiclePhotos(user?.role);
   // Social Media sees no costs at all -- the backend strips expenses/job cards for this role too.
   const hideExpenses = isBasicStockRole(user?.role);
@@ -149,7 +150,7 @@ export function VehicleDetailModal({ id, onClose }) {
 
   const saveEdit = async (e, confirmReusedRegistration = false) => {
     e.preventDefault();
-    const missing = vehicleMissing(editForm, { editing: true });
+    const missing = vehicleMissing(editForm, { editing: true, basicOnly: partsBasic });
     if (missing.length) {
       setShowErrors(true);
       document.getElementById(`pv-${missing[0][0]}`)?.focus();
@@ -158,7 +159,7 @@ export function VehicleDetailModal({ id, onClose }) {
     setSaving(true);
     try {
       const payload = { ...editForm, selling_price: editForm.selling_price ? Number(editForm.selling_price) : null, sanakhat_cost: editForm.sanakhat_cost !== "" && editForm.sanakhat_cost != null ? Number(editForm.sanakhat_cost) : null, year: Number(editForm.year), engine_cc: Number(editForm.engine_cc), ownership_number: editForm.ownership_number ? Number(editForm.ownership_number) : null, confirm_reused_registration: confirmReusedRegistration };
-      if (isFrontDesk) { delete payload.purchase_price; delete payload.minimum_selling_price; delete payload.accessories_cost; }
+      if (isFrontDesk) { payload.purchase_price = Number(editForm.purchase_price); delete payload.selling_price; delete payload.minimum_selling_price; }
       else { payload.purchase_price = Number(editForm.purchase_price); payload.minimum_selling_price = editForm.minimum_selling_price ? Number(editForm.minimum_selling_price) : null; }
       await api.put(`/vehicles/${id}`, payload);
       if (stagedDocs.length > 0 && await uploadStagedDocs(id, stagedDocs)) {
@@ -467,7 +468,7 @@ export function VehicleDetailModal({ id, onClose }) {
               </select>
             )}
             <div className="flex-1" />
-            {canManageStock && (isEditing ? (
+            {(canManageStock || partsBasic) && (isEditing ? (
               <>
                 <button type="button" onClick={cancelEdit} className="flex items-center gap-1.5 px-3 py-3 border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors" data-testid="cancel-edit-btn">Cancel</button>
                 <button type="button" onClick={saveEdit} disabled={saving} className="flex items-center gap-1.5 px-3 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60 transition-colors" data-testid="save-vehicle-btn">
@@ -540,6 +541,8 @@ export function VehicleDetailModal({ id, onClose }) {
                   existingDocs={docsOnFile}
                   hideCost={hideFinancials}
                   hidePricing={hidePricing}
+                  basicOnly={partsBasic}
+                  withDates={partsBasic}
                   sanakhatNote={sanakhatNote}
                 />
               </div>

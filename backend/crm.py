@@ -645,6 +645,11 @@ async def _live_sales(customer_id: str) -> list:
 
 # ── the endpoints ────────────────────────────────────────────────────
 
+def _may_delete(cu: dict) -> None:
+    if cu.get("role") == "social_media":  # they work the CRM; deleting stays with others
+        raise HTTPException(403, "You do not have permission to delete this")
+
+
 def register(api_router, database, admin_only, sale_revenue):
     global db, _sale_revenue
     db, _sale_revenue = database, sale_revenue
@@ -831,6 +836,7 @@ def register(api_router, database, admin_only, sale_revenue):
     async def delete_crm_customer(cid: str, force: bool = False, cu: dict = Depends(admin_only)):
         """Delete a customer with their follow-ups and history. One who has bought or booked is only deleted when forced:
         their sales and bookings stay on record, just no longer linked to anyone."""
+        _may_delete(cu)
         if not await db.customers.find_one({"id": cid}, {"_id": 0, "id": 1}): raise HTTPException(404, "Customer not found")
         n_sales = len(await db.sales.find({"customer_id": cid}, {"_id": 0, "id": 1}).to_list(500))
         n_book = len(await db.bookings.find({"customer_id": cid}, {"_id": 0, "id": 1}).to_list(500))
@@ -884,6 +890,7 @@ def register(api_router, database, admin_only, sale_revenue):
 
     @api_router.delete("/crm/interactions/{iid}")
     async def delete_interaction(iid: str, cu: dict = Depends(admin_only)):
+        _may_delete(cu)
         r = await db.crm_interactions.delete_one({"id": iid})
         if r.deleted_count == 0: raise HTTPException(404, "Not found")
         return {"message": "Deleted"}
@@ -938,6 +945,7 @@ def register(api_router, database, admin_only, sale_revenue):
 
     @api_router.delete("/crm/followups/{fid}")
     async def delete_followup(fid: str, cu: dict = Depends(admin_only)):
+        _may_delete(cu)
         f = await db.crm_followups.find_one({"id": fid}, {"_id": 0})
         if not f: raise HTTPException(404, "Not found")
         link = await _linked_interaction(f) if f.get("status") == "done" else None

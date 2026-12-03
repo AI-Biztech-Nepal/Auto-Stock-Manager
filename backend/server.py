@@ -404,28 +404,23 @@ require_feature = portal_bridge.make_feature_guard(get_current_user)
 # "admin" (Admin) always has full access. Other roles only get what's
 # listed here as {resource: {allowed actions}}; anything not listed is denied.
 ROLE_PERMISSIONS = {
-    "stock_supervisor": {  # Front desk stock -- showroom floor staff, view-only on vehicles
-        # No "create" or "edit" on vehicles (view only, no status changes either -- see
-        # require_any("vehicles", {"edit", "edit_status"}) on update_vehicle_status), and no
-        # jobs/customers/sales at all -- those pages were pulled from their nav to match.
+    "stock_supervisor": {  # Showroom floor: stock, sales, marketing and workshop. The offered and lowest prices are Admin's.
         "vehicles": {"view", "create", "edit", "edit_status"},
         "items": {"view", "create", "edit"},
         "vehicle_media": {"view", "create", "edit"},
         "vehicle_photos": {"view", "create", "edit"},
         "expenses": {"view", "create", "edit"},
-        "vendors": {"view", "create", "edit"},
-        "sales": {"view"},
-        "customers": {"view", "create", "edit"},  # Marketing > CRM tab
+        "sales": {"view", "create", "edit"},  # sales and bookings; deleting and returns stay admin-only
+        "customers": {"view", "create", "edit"},  # Ledger > Customers and Marketing > CRM
         "marketing": {"manage"},  # Marketing > Leads / Offers / Visits tabs
-        "sanakhat": {"view", "edit"},  # Sanakhat desk page
         "finance": {"manage"},  # Finance page (/fin/* books, quotations, summary)
-        "team": {"view", "create", "edit", "delete"},
-        "vendor_lookup": {"view", "create"},  # vendor picker + inline "add new vendor" when picking a vehicle's purchase source
-        # Warranty tracker: follow up on sold vehicles and void a warranty when the customer
-        # serviced elsewhere. Restoring a voided warranty or changing its length is admin-only.
+        "jobs": {"view", "create", "edit"},
+        "spare_parts": {"view", "create", "edit"},
+        "team": {"view"},  # staff names for the pickers; the Staff register itself is hidden
+        "vendor_lookup": {"view", "create"},  # pick or add the vendor on the vehicle form; the Vendors register is hidden
+        # Restoring a voided warranty or changing its length is admin-only.
         "warranty": {"view", "edit"},
-        # Sold vehicle's name-transfer / sanakhat status only (PATCH /vehicles/{vid}/sale-statuses),
-        # not general vehicle edits.
+        # A sold vehicle's name-transfer / sanakhat status and sanakhat date (PATCH /vehicles/{vid}/sale-statuses)
         "sale_statuses": {"edit"},
     },
     "sanakhat_officer": {  # Sanakhat desk -- sees every vehicle's Sanaakhat status and updates it, nothing else (no prices, no sales)
@@ -434,12 +429,15 @@ ROLE_PERMISSIONS = {
     "parts_supervisor": {  # Parts department
         "spare_parts": {"view", "create", "edit", "delete"},
         "jobs": {"view", "create", "edit", "delete"},
-        "vehicles": {"view", "edit_status"},  # read-only vehicle data, plus limited pipeline-status changes (see PARTS_ALLOWED_STATUSES)
+        # No prices: adds and edits basic details and the purchase / sanakhat dates (PARTS_VEHICLE_FIELDS), and moves
+        # the status within PARTS_ALLOWED_STATUSES.
+        "vehicles": {"view", "edit_status", "create_basic", "edit_basic"},
+        "warranty": {"view", "edit"},
         "vehicle_media": {"view"},  # read-only, so opening a vehicle's detail page doesn't 403 loading photos/documents
         "vehicle_photos": {"view"},
         "vendor_lookup": {"view", "create"},  # supplier picker + inline "add new vendor" on a part
         "vendors": {"view", "edit", "delete", "manage_payments"},  # full Vendor Management tab access
-        "team": {"view", "create", "edit", "delete"},
+        "team": {"view"},  # mechanic names on job cards
     },
     "social_media": {  # Social Media -- adds new stock (basic details only) and manages photos, nothing else
         # "create_basic", not "create": create_vehicle strips everything but SOCIAL_MEDIA_VEHICLE_FIELDS
@@ -449,6 +447,8 @@ ROLE_PERMISSIONS = {
         "vehicle_photos": {"view", "create", "delete"},
         # Legal documents stay admin-only -- view only so the vehicle detail page loads cleanly.
         "vehicle_media": {"view"},
+        "marketing": {"manage"},  # Leads / CRM / Offers / Visits; deleting stays admin-only
+        "customers": {"view", "create", "edit"},  # the CRM's own customer form
     },
 }
 
@@ -459,6 +459,8 @@ SOCIAL_MEDIA_VEHICLE_FIELDS = {
     "ownership_number", "kilometer_run", "condition", "condition_rating", "color",
     "registration_number", "confirm_reused_registration", "store",
 }
+PARTS_VEHICLE_FIELDS = SOCIAL_MEDIA_VEHICLE_FIELDS | {"purchase_date", "sanakhat_date"}
+SEES_COST = ("admin", "stock_supervisor")  # purchase price, and so profit
 
 # parts_supervisor's "edit_status" permission is intentionally narrower than full vehicle "edit":
 # they can only move a vehicle between Available / In Repair (job cards require In Repair, see
@@ -535,7 +537,7 @@ FRONT_DESK_HIDDEN_VEHICLE_FIELDS = {
 PARTS_HIDDEN_VEHICLE_FIELDS = FRONT_DESK_HIDDEN_VEHICLE_FIELDS | {"selling_price", "minimum_selling_price"}
 
 # Social Media only handles listings and photos -- no pricing, and no expense/job-card costs.
-SOCIAL_MEDIA_HIDDEN_VEHICLE_FIELDS = PARTS_HIDDEN_VEHICLE_FIELDS | {"total_expenses", "expenses", "job_cards", "service_history", "sanakhat_total", "resanakhat_total"}
+SOCIAL_MEDIA_HIDDEN_VEHICLE_FIELDS = FRONT_DESK_HIDDEN_VEHICLE_FIELDS | {"minimum_selling_price","total_expenses", "expenses", "job_cards", "service_history", "sanakhat_total", "resanakhat_total"}
 
 # Reserved vehicles carry their active booking so the admin app can show who booked it and
 # the deposit. The deposit is money, so (like pricing) it's only for admin; every role that
@@ -555,14 +557,11 @@ async def _attach_active_bookings(vehicles: list, role: str):
         v["booking"] = {
             "id": b["id"], "customer_name": (customers.get(b.get("customer_id")) or {}).get("name"),
             "booking_date": b.get("booking_date"), "expected_sale_date": b.get("expected_sale_date"),
-            **({"booking_amount": b.get("booking_amount")} if role == "admin" else {}),
+            **({"booking_amount": b.get("booking_amount")} if role in ("admin", "stock_supervisor") else {}),
         }
 
 def _hide_financials_for_role(v: dict, role: str) -> dict:
-    if role == "stock_supervisor":
-        for f in FRONT_DESK_HIDDEN_VEHICLE_FIELDS:
-            v.pop(f, None)
-    elif role == "parts_supervisor":
+    if role == "parts_supervisor":
         for f in PARTS_HIDDEN_VEHICLE_FIELDS:
             v.pop(f, None)
     elif role == "social_media":
@@ -1284,7 +1283,7 @@ async def share_link(vid: str, request: Request, cu: dict = Depends(require("veh
     editing the URL (roles without pricing access get a price-free page)."""
     v = await db.vehicles.find_one({"id": vid}, {"_id": 0, "id": 1})
     if not v: raise HTTPException(404, "Vehicle not found")
-    p = "0" if cu.get("role") in ("parts_supervisor", "social_media") else "1"
+    p = "0" if cu.get("role") == "parts_supervisor" else "1"
     return {"url": f"{_client_base(request)}/api/public/share/{vid}?p={p}&s={_share_sig(vid, p)}"}
 
 @api_router.get("/public/share/{vid}", response_class=HTMLResponse)
@@ -2497,15 +2496,18 @@ async def create_vehicle(vehicle: VehicleCreate, cu: dict = Depends(require_any(
     basic_only = role != "admin" and "create" not in ROLE_PERMISSIONS.get(role, {}).get("vehicles", set())
     if basic_only:
         # Rebuild from defaults so nothing outside the allowed basic fields can be smuggled in.
-        vehicle = VehicleCreate(**vehicle.model_dump(include=SOCIAL_MEDIA_VEHICLE_FIELDS))
+        allowed = PARTS_VEHICLE_FIELDS if role == "parts_supervisor" else SOCIAL_MEDIA_VEHICLE_FIELDS
+        vehicle = VehicleCreate(**vehicle.model_dump(include=allowed))
         vehicle.purchase_price = 0
-        vehicle.purchase_date = datetime.now(timezone.utc).date().isoformat()
+        vehicle.purchase_date = vehicle.purchase_date or datetime.now(timezone.utc).date().isoformat()
         vehicle.purchase_source = ""
         vehicle.status = "unlisted"  # hidden from the storefront until an admin prices it
     elif vehicle.purchase_price is None or not vehicle.purchase_date or not vehicle.purchase_source:
         raise HTTPException(422, "Purchase price, purchase date and purchase source are required")
     if role != "admin":
         vehicle.minimum_selling_price = None  # only an admin sets the lowest price, the same as on edit (update_vehicle)
+    if role == "stock_supervisor" and not cu.get("access_grant"):
+        vehicle.selling_price = None  # Admin sets the offered price; until then the vehicle waits as Unlisted
     if vehicle.status == "available" and not vehicle.selling_price:
         vehicle.status = "unlisted"  # no price yet — adding one later relists it (see update_vehicle)
     existing = await _vehicle_holding_plate(vehicle.registration_number)
@@ -3205,6 +3207,7 @@ async def get_vehicle(vid: str, cu: dict = Depends(require("vehicles", "view")))
 class SaleStatusesUpdate(BaseModel):
     ownership_transfer_status: Optional[Literal["pending", "in_progress", "done"]] = None
     sanakhat_status: Optional[Literal["pending", "done"]] = None
+    sanakhat_date: Optional[str] = Field(None, pattern=r"^(\d{4}-\d{2}-\d{2})?$")  # "" clears it
 
 @api_router.patch("/vehicles/{vid}/sale-statuses")
 async def update_sale_statuses(vid: str, body: SaleStatusesUpdate, cu: dict = Depends(require("sale_statuses", "edit"))):
@@ -3254,13 +3257,18 @@ async def sanakhat_update(vid: str, body: SanakhatUpdate, cu: dict = Depends(req
     return upd
 
 @api_router.put("/vehicles/{vid}")
-async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(require("vehicles", "edit"))):
+async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(require_any("vehicles", {"edit", "edit_basic"}))):
     existing = await db.vehicles.find_one({"id": vid}, {"_id": 0})
     if not existing: raise HTTPException(404, "Vehicle not found")
     confirm_reused_registration = vehicle.confirm_reused_registration
     upd = {k: val for k, val in vehicle.model_dump(exclude={"confirm_reused_registration"}).items() if val is not None}
     if cu.get("role") != "admin":
         upd.pop("minimum_selling_price", None)  # otherwise anyone who can edit a vehicle could lower the floor
+    role = cu.get("role", "admin")
+    if role == "stock_supervisor" and not cu.get("access_grant"):
+        upd.pop("selling_price", None)
+    if role == "parts_supervisor" and not cu.get("access_grant"):
+        upd = {k: val for k, val in upd.items() if k in PARTS_VEHICLE_FIELDS}
     if upd.get("registration_number") and upd["registration_number"].strip().lower() != (existing.get("registration_number") or "").strip().lower():
         # Same "ask before reusing a closed-out plate" rule as create_vehicle.
         dup_matches = await db.vehicles.find(
@@ -3347,7 +3355,7 @@ async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(re
         "user": cu["username"], "timestamp": datetime.now(timezone.utc).isoformat(),
         "details": f"Updated fields: {list(upd.keys())}"})
     asyncio.create_task(_notify_storefront())
-    return await db.vehicles.find_one({"id": vid}, {"_id": 0})
+    return _hide_financials_for_role(await db.vehicles.find_one({"id": vid}, {"_id": 0}), role)
 
 VEHICLE_STATUSES = {"available", "reserved", "sold", "unlisted", "scrap", "in_repair"}
 
@@ -3437,7 +3445,7 @@ async def update_vehicle_status(vid: str, body: VehicleStatusUpdate, cu: dict = 
 # vehicle — there's no time limit on this (unlike the warranty window), a vehicle sold years
 # ago can still be returned, so this just looks for whichever sale hasn't been returned yet.
 @api_router.get("/vehicles/{vid}/active-sale")
-async def get_active_sale(vid: str, cu: dict = Depends(admin_only)):
+async def get_active_sale(vid: str, cu: dict = Depends(require("sales", "edit"))):
     sale = await db.sales.find_one({"vehicle_id": vid, "returned": {"$ne": True}}, {"_id": 0}, sort=[("created_at", -1)])
     if not sale:
         raise HTTPException(404, "No active sale found for this vehicle")
@@ -4029,7 +4037,7 @@ async def get_sales(start_date: Optional[str] = None, end_date: Optional[str] = 
     # Margin/profit reveal what the shop paid for the vehicle — restricted to Admin,
     # same as get_sale (single). Only fetched for admins so the query is skipped
     # entirely for roles that would never see the result anyway.
-    with_profit = cu.get("role", "admin") == "admin" and bool(vehicle_ids)
+    with_profit = cu.get("role", "admin") in SEES_COST and bool(vehicle_ids)
     # None of these needs another's answer, so they are asked at the same time (the database is in another city).
     vs, cs, all_jobs, rets, full_vehicles, batch_inputs = await asyncio.gather(
         db.vehicles.find({"id": {"$in": vehicle_ids}}, {"_id": 0, "id": 1, "brand": 1, "model": 1, "year": 1, "registration_number": 1}).to_list(len(vehicle_ids)) if vehicle_ids else _no_rows(),
@@ -4062,7 +4070,7 @@ async def get_sales(start_date: Optional[str] = None, end_date: Optional[str] = 
             s["item_info"] = it.get("name") or ""
             s["vehicle_info"] = f"{it.get('name') or ''}" + (f" ×{s.get('quantity')}" if (s.get("quantity") or 1) > 1 else "")
             s["sku"] = it.get("sku")
-            if cu.get("role", "admin") == "admin":
+            if cu.get("role", "admin") in SEES_COST:
                 revenue = _sale_revenue(s)
                 s["total_investment"] = s.get("cost_at_sale") or 0
                 s["profit"] = revenue - s["total_investment"]
@@ -4430,7 +4438,7 @@ async def get_sale(sid: str, cu: dict = Depends(require("sales", "view"))):
     # Self-heal: strip out any job-card item a now-removed code path already billed onto
     # this sale — see _strip_job_card_extra_expenses.
     await _strip_job_card_extra_expenses(s)
-    is_admin = cu.get("role", "admin") == "admin"
+    is_admin = cu.get("role", "admin") in SEES_COST
     # The vehicle, the customer, the job-card cost and the investment inputs only need the sale, not each other, so they
     # are read at the same time (this used to be nine reads in a row, the same returned-sales read three times).
     v, job_card_cost, c, investment_inputs = await asyncio.gather(
@@ -4474,9 +4482,7 @@ async def get_sale(sid: str, cu: dict = Depends(require("sales", "view"))):
     return s
 
 @api_router.put("/sales/{sid}")
-async def update_sale(sid: str, sale: SaleUpdate, cu: dict = Depends(get_current_user)):
-    if cu.get("role") != "admin":
-        raise HTTPException(403, "Only admin accounts can edit sales records")
+async def update_sale(sid: str, sale: SaleUpdate, cu: dict = Depends(require("sales", "edit"))):
     existing = await db.sales.find_one({"id": sid}, {"_id": 0})
     if not existing: raise HTTPException(404, "Not found")
     v = await db.vehicles.find_one({"id": sale.vehicle_id}, {"_id": 0})
@@ -4762,7 +4768,7 @@ async def update_booking(bid: str, body: BookingUpdate, cu: dict = Depends(requi
     return {**(await _enrich_bookings([await db.bookings.find_one({"id": bid}, {"_id": 0})]))[0], "finance": finance}
 
 @api_router.post("/bookings/{bid}/cancel")
-async def cancel_booking(bid: str, body: BookingCancel, cu: dict = Depends(admin_only)):
+async def cancel_booking(bid: str, body: BookingCancel, cu: dict = Depends(require("sales", "edit"))):
     """Customer withdraws: the vehicle goes back to available and the deposit is split into
     what's refunded and what the shop keeps (0 <= refund <= deposit)."""
     b = await db.bookings.find_one({"id": bid}, {"_id": 0})

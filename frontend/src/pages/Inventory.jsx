@@ -18,7 +18,7 @@ import ViewToggle, { useViewMode } from "../components/ViewToggle";
 import LazyThumb from "../components/LazyThumb";
 import { useAuth } from "../context/AuthContext";
 import { featureOn, STATUS_FEATURE } from "../utils/permissions";
-import { hasFullVehicleAccess, canAddVehicle, isBasicStockRole, hidesVehiclePricing } from "../utils/permissions";
+import { hasFullVehicleAccess, canAddVehicle, isBasicStockRole, isPartsVehicleRole, hidesVehiclePricing, hidesVehicleCost } from "../utils/permissions";
 
 // Sold vehicles get their own archive (the Sold list on the Sales page) rather than sitting in the active
 // pipeline grid, so "sold" is left out of this page's status filter entirely. Scrap has no
@@ -66,9 +66,10 @@ export default function Inventory() {
   const isAdmin = !user?.role || user.role === "admin";
   const isFrontDesk = user?.role === "stock_supervisor";
   const isSocialMedia = isBasicStockRole(user?.role);
-  // Parts department and Social Media never see any pricing, selling price included.
+  // Parts department never sees any pricing; Social Media sees the selling price but no cost.
   const hidePricing = hidesVehiclePricing(user?.role);
-  const hideFinancials = isFrontDesk || hidePricing;
+  const hideFinancials = hidesVehicleCost(user?.role);
+  const partsBasic = isPartsVehicleRole(user?.role);
   const canManageStock = hasFullVehicleAccess(user?.role);
   const [searchParams, setSearchParams] = useSearchParams();
   // Coming back to this page shows the last list at once (see utils/listCache.js); fetchVehicles below refreshes it as always.
@@ -397,7 +398,7 @@ export default function Inventory() {
   const handleSave = async (e, confirmReusedRegistration = false) => {
     e.preventDefault();
     // Social Media adds basic details only -- purchase info is left for an admin to fill in.
-    const needsPurchaseInfo = !isSocialMedia;
+    const needsPurchaseInfo = !isSocialMedia && !partsBasic;
     if (!form.brand || !form.model || !form.registration_number || (needsPurchaseInfo && (!form.purchase_price || !form.purchase_date || !form.purchase_source))) {
       toast.error("Please fill all required fields"); return;
     }
@@ -462,7 +463,8 @@ export default function Inventory() {
   const tableCols = [
     { key: "sn", w: 4 }, { key: "vehicle", w: 15 }, { key: "brand", w: 9 }, { key: "bike", w: 9 },
     ...(hideFinancials ? [] : [{ key: "purchase", w: 8 }, { key: "repair", w: 7 }, { key: "cost", w: 9 }]),
-    ...(hidePricing ? [] : [{ key: "mrp", w: 8 }, { key: "selling", w: 8 }]),
+    ...(hidePricing ? [] : [{ key: "mrp", w: 8 }]),
+    ...(hideFinancials ? [] : [{ key: "selling", w: 8 }]),
     { key: "sanakhat", w: 9 }, { key: "status", w: 9 }, { key: "stock", w: 8 },
     ...(isAdmin ? [{ key: "actions", w: 5 }] : []),
   ];
@@ -843,7 +845,7 @@ export default function Inventory() {
                   {!hideFinancials && <th className="text-right" title="In Rs.: expenses, job cards, accessories and Sanakhat cost added after buying">Repair Price</th>}
                   {!hideFinancials && <th className="text-right" title="In Rs.: purchase + repair">Cost Price</th>}
                   {!hidePricing && <th className="text-right" title="In Rs.: the price offered to customers (website, chat). A sale can be discounted from it down to the Discounted Price.">Offered Price</th>}
-                  {!hidePricing && <th className="text-right" title="In Rs.: the lowest price this vehicle may be sold or booked for, after discount">Discounted Price</th>}
+                  {!hideFinancials && <th className="text-right" title="In Rs.: the lowest price this vehicle may be sold or booked for, after discount">Discounted Price</th>}
                   <th title={`Once done, the days left until it is due again (every ${SANAKHAT_CYCLE_DAYS} days)`}>Sanakhat</th>
                   <th>Status</th>
                   <th title="How long it has been in stock: days since it was bought, and its stock-age group">Stock Age</th>
@@ -891,7 +893,7 @@ export default function Inventory() {
                       {!hideFinancials && <td className={money}>{repair > 0 ? rs(repair) : <span className="text-gray-300">—</span>}</td>}
                       {!hideFinancials && <td className={`${money} font-bold`}>{rs(purchase + repair)}</td>}
                       {!hidePricing && <td className={money}>{v.selling_price ? rs(v.selling_price) : <span className="text-gray-300">—</span>}</td>}
-                      {!hidePricing && <td className={money}>{v.minimum_selling_price ? rs(v.minimum_selling_price) : <span className="text-gray-300">—</span>}</td>}
+                      {!hideFinancials && <td className={money} data-testid="vehicle-discounted-price">{v.minimum_selling_price ? rs(v.minimum_selling_price) : <span className="text-gray-300">—</span>}</td>}
                       {/* Sanakhat: Done shows the day it was done and the days left until it is due again, Pending the days it has waited */}
                       <td data-testid="vehicle-row-sanakhat">
                         <span
@@ -1087,7 +1089,8 @@ export default function Inventory() {
           setPhotos={setPhotos}
           docPhotos={docPhotos}
           setDocPhotos={setDocPhotos}
-          basicOnly={isSocialMedia}
+          basicOnly={isSocialMedia || partsBasic}
+          withDates={partsBasic}
           onImport={isAdmin ? importStock : undefined}
           vehicles={vehicles}
         />

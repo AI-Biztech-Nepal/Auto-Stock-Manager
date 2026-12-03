@@ -11,7 +11,7 @@ import SourceField, { ReferredByField } from "../components/SourceField";
 import SoldBySelect from "../components/SoldBySelect";
 import { EMPTY_REFERRER, EMPTY_SOURCE, SOURCE_LABEL, isSourceComplete, sourcePayload } from "../utils/crm";
 import { useAuth } from "../context/AuthContext";
-import { featureOn } from "../utils/permissions";
+import { featureOn, canEditSales } from "../utils/permissions";
 import useGoBack from "../hooks/useGoBack";
 
 const PRESET_EXPENSES = [
@@ -66,6 +66,7 @@ export default function SaleDetail({ saleId, embedded = false, editTick = 0, onS
   const goBack = useGoBack("/sales");
   const { user, features } = useAuth();
   const isAdmin = user?.role === "admin";
+  const canEdit = canEditSales(user?.role);
   const handledTick = useRef(0);
   const pressedOnBackdrop = useRef(false); // a click closes the pop-up only if the press began outside it too (not a text-select drag)
 
@@ -142,10 +143,10 @@ export default function SaleDetail({ saleId, embedded = false, editTick = 0, onS
 
   // Embedded: the host page's Edit button bumps editTick. Waits for the sale to load, and only reacts to a new tick.
   useEffect(() => {
-    if (!editTick || editTick === handledTick.current || !sale || !isAdmin) return;
+    if (!editTick || editTick === handledTick.current || !sale || !canEdit) return;
     handledTick.current = editTick;
     startEdit();
-  }, [editTick, sale, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editTick, sale, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelEdit = () => setIsEditing(false);
 
@@ -308,16 +309,16 @@ export default function SaleDetail({ saleId, embedded = false, editTick = 0, onS
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wide ${ps.bg} ${ps.text}`} data-testid="payment-status-badge">{sale.returned ? "Returned" : sale.payment_status}</span>
-          {isAdmin && !isEditing && (
+          {canEdit && !isEditing && (
             <>
               <button onClick={startEdit} data-testid="edit-sale-btn" className="flex items-center gap-1.5 px-3 py-3 border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Pencil size={14} /> Edit</button>
-              {!sale.returned && sale.vehicle_status === "sold" && (
+              {isAdmin && !sale.returned && sale.vehicle_status === "sold" && (
                 <button onClick={openReturnModal} data-testid="record-return-btn" className="flex items-center gap-1.5 px-3 py-3 border border-amber-200 text-amber-700 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors"><Undo2 size={14} /> Record Return</button>
               )}
-              {sale.returned && (
+              {isAdmin && sale.returned && (
                 <button onClick={undoReturn} data-testid="undo-return-btn" className="flex items-center gap-1.5 px-3 py-3 border border-amber-200 text-amber-700 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors"><Undo2 size={14} /> Undo Return</button>
               )}
-              <button onClick={deleteSale} data-testid="delete-sale-btn" className="flex items-center gap-1.5 px-3 py-3 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors"><Trash2 size={14} /> Delete</button>
+              {isAdmin && <button onClick={deleteSale} data-testid="delete-sale-btn" className="flex items-center gap-1.5 px-3 py-3 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors"><Trash2 size={14} /> Delete</button>}
             </>
           )}
         </div>

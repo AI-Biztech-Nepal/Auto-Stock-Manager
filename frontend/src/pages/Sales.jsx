@@ -9,6 +9,7 @@ import { peek, remember, cacheTicket } from "../utils/listCache";
 import { formatNPR, deleteSaleConfirm, TRANSFER_STATUS_OPTIONS, getTransferStatusStyle } from "../utils/helpers";
 import { getCurrentBSMonthRange } from "../utils/nepali-date";
 import { useAuth } from "../context/AuthContext";
+import { canEditSales, canEditSaleStatuses } from "../utils/permissions";
 import HoverADDate from "../components/HoverADDate";
 import { BOOK_CARD, BookTableStyle } from "../components/BookTable";
 import WarrantyBadge from "../components/WarrantyBadge";
@@ -467,7 +468,7 @@ export default function Sales() {
                     {cost != null && <div className="mt-1 text-xs text-slate-500" data-testid="sale-cost-mobile">Cost price <span className="font-semibold text-slate-700">{formatNPR(cost)}</span></div>}
                     {!s.returned && v && (
                       <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500" data-testid="sale-transfer-mobile">
-                        Transfer <TransferStatus vehicle={v} editable={isAdmin} onChange={updateTransfer} />
+                        Transfer <TransferStatus vehicle={v} editable={canEditSaleStatuses(user?.role)} onChange={updateTransfer} />
                       </div>
                     )}
                     <div className="mt-1.5 text-xs text-slate-400">
@@ -526,7 +527,7 @@ export default function Sales() {
                           {s.customer_contact && <div className="text-xs text-gray-400">{s.customer_contact}</div>}
                         </td>
                         <td className="whitespace-nowrap">
-                          {s.returned ? <span className="text-gray-300">—</span> : <TransferStatus vehicle={v} editable={isAdmin} onChange={updateTransfer} />}
+                          {s.returned ? <span className="text-gray-300">—</span> : <TransferStatus vehicle={v} editable={canEditSaleStatuses(user?.role)} onChange={updateTransfer} />}
                         </td>
                         <td className="text-right font-medium text-gray-800 whitespace-nowrap" data-testid="sale-cost-price">{cost != null ? formatNPR(cost) : <span className="text-gray-300">—</span>}</td>
                         <td className="text-right text-gray-700 whitespace-nowrap" data-testid="sale-offered-price">{s.list_price ? formatNPR(s.list_price) : <span className="text-gray-300">—</span>}</td>
@@ -563,7 +564,7 @@ export default function Sales() {
       {showModal && <SaleVehicleModal booking={activeBooking} onClose={closeModal} onSaved={fetchAll} />}
 
       {/* A booked row's details, and its receipt, edit and withdraw (these open over the details or in place of them) */}
-      {viewingBooking && <BookingDetailModal booking={viewingBooking} isAdmin={isAdmin} actions={bookingActions} onClose={() => setViewingBookingId(null)} />}
+      {viewingBooking && <BookingDetailModal booking={viewingBooking} isAdmin={isAdmin} canCancel={canEditSales(user?.role)} actions={bookingActions} onClose={() => setViewingBookingId(null)} />}
       <BookingReceipt booking={receipt} onClose={() => setReceipt(null)} />
       {editingBooking && <EditBookingModal booking={editingBooking} onClose={() => setEditingBooking(null)} onSaved={fetchAll} />}
       {withdrawingBooking && <WithdrawBookingModal booking={withdrawingBooking} onClose={() => setWithdrawingBooking(null)} onSaved={fetchAll} />}

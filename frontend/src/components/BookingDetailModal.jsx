@@ -34,7 +34,7 @@ const Card = ({ title, testid, children }) => (
   </div>
 );
 
-export default function BookingDetailModal({ booking: b, isAdmin, actions, onClose }) {
+export default function BookingDetailModal({ booking: b, isAdmin, canCancel = isAdmin, actions, onClose }) {
   const [vehicle, setVehicle] = useState(null); // the vehicle's own record (colour, ownership, selling and cost price); the popup opens without it
   const backdrop = useBackdropClose(onClose);
 
@@ -68,7 +68,7 @@ export default function BookingDetailModal({ booking: b, isAdmin, actions, onClo
             <div className="flex-1" />
             {!cancelled && <button onClick={() => actions.onSell(b)} data-testid="booking-record-sale-btn" className={`${actionBtn} bg-green-600 hover:bg-green-700 text-white font-semibold active:scale-95`}>Edit</button>}
             <button onClick={() => actions.onReceipt(b)} data-testid="booking-receipt-btn" className={`${actionBtn} border border-slate-200 text-slate-700 hover:bg-slate-50`}><Printer size={14} /> Receipt</button>
-            {isAdmin && !cancelled && <button onClick={() => actions.onWithdraw(b)} data-testid="booking-withdraw-btn" className={`${actionBtn} border border-amber-200 text-amber-700 hover:bg-amber-50`}><Undo2 size={14} /> Cancel</button>}
+            {canCancel && !cancelled && <button onClick={() => actions.onWithdraw(b)} data-testid="booking-withdraw-btn" className={`${actionBtn} border border-amber-200 text-amber-700 hover:bg-amber-50`}><Undo2 size={14} /> Cancel</button>}
             {isAdmin && <button onClick={() => actions.onDelete(b)} data-testid="booking-delete-btn" className={`${actionBtn} border border-red-200 text-red-600 hover:bg-red-50`}><Trash2 size={14} /> Delete</button>}
           </div>
         </div>
