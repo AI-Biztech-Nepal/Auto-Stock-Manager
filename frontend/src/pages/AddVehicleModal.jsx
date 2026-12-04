@@ -89,9 +89,8 @@ export function VehicleFormBody({
   hideCost = false, hidePricing = false, sanakhatNote = null, withDates = false,
 }) {
   const { features, user } = useAuth();
-  // The offered and lowest prices are Admin's to set (the server drops them from anyone else's save)
-  const lockOffered = user?.role === "stock_supervisor";
-  const lockLowest = !!user?.role && user.role !== "admin";
+  // The lowest price is Admin's and the Stock Supervisor's to set (the server drops it from anyone else's save)
+  const lockLowest = !!user?.role && !["admin", "stock_supervisor"].includes(user.role);
   const vehiclePack = featureOn(features, "stock.vehicles");
   const sanakhatPack = vehiclePack && featureOn(features, "stock.sanakhat");
   const [selected, setSelected] = useState(() => new Set());
@@ -205,10 +204,7 @@ export function VehicleFormBody({
               {!hidePricing && (
                 <div>
                   <label htmlFor="pv-selling" className={LBL}>Offered price</label>
-                  <fieldset disabled={lockOffered} className="min-w-0 m-0 p-0 border-0">
-                    <Money id="pv-selling" value={form.selling_price} onChange={v => set({ selling_price: v })} placeholder={readOnly || lockOffered ? "Not set" : "0"} />
-                  </fieldset>
-                  {lockOffered && !readOnly && <p className="mt-1 text-xs text-slate-500">Admin sets this price</p>}
+                  <Money id="pv-selling" value={form.selling_price} onChange={v => set({ selling_price: v })} placeholder={readOnly ? "Not set" : "0"} />
                 </div>
               )}
               {!hideCost && !hidePricing && (

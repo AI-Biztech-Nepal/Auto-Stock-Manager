@@ -50,7 +50,6 @@ export function VehicleDetailModal({ id, onClose }) {
   const vehiclePack = featureOn(features, "stock.vehicles");
   const sanakhatPack = vehiclePack && featureOn(features, "stock.sanakhat");
   const isAdmin = user?.role === "admin";
-  const isFrontDesk = user?.role === "stock_supervisor";
   const isPartsOnly = user?.role === "parts_supervisor";
   const hidePricing = hidesVehiclePricing(user?.role);
   const hideFinancials = hidesVehicleCost(user?.role);
@@ -159,8 +158,8 @@ export function VehicleDetailModal({ id, onClose }) {
     setSaving(true);
     try {
       const payload = { ...editForm, selling_price: editForm.selling_price ? Number(editForm.selling_price) : null, sanakhat_cost: editForm.sanakhat_cost !== "" && editForm.sanakhat_cost != null ? Number(editForm.sanakhat_cost) : null, year: Number(editForm.year), engine_cc: Number(editForm.engine_cc), ownership_number: editForm.ownership_number ? Number(editForm.ownership_number) : null, confirm_reused_registration: confirmReusedRegistration };
-      if (isFrontDesk) { payload.purchase_price = Number(editForm.purchase_price); delete payload.selling_price; delete payload.minimum_selling_price; }
-      else { payload.purchase_price = Number(editForm.purchase_price); payload.minimum_selling_price = editForm.minimum_selling_price ? Number(editForm.minimum_selling_price) : null; }
+      payload.purchase_price = Number(editForm.purchase_price);
+      payload.minimum_selling_price = editForm.minimum_selling_price ? Number(editForm.minimum_selling_price) : null;
       await api.put(`/vehicles/${id}`, payload);
       if (stagedDocs.length > 0 && await uploadStagedDocs(id, stagedDocs)) {
         toast.error("Saved, but some paperwork photos failed to upload. Add them under Legal Documents.");

@@ -404,7 +404,7 @@ require_feature = portal_bridge.make_feature_guard(get_current_user)
 # "admin" (Admin) always has full access. Other roles only get what's
 # listed here as {resource: {allowed actions}}; anything not listed is denied.
 ROLE_PERMISSIONS = {
-    "stock_supervisor": {  # Showroom floor: stock, sales, marketing and workshop. The offered and lowest prices are Admin's.
+    "stock_supervisor": {  # Showroom floor: stock and its prices, sales, marketing and workshop.
         "vehicles": {"view", "create", "edit", "edit_status"},
         "items": {"view", "create", "edit"},
         "vehicle_media": {"view", "create", "edit"},
@@ -461,6 +461,7 @@ SOCIAL_MEDIA_VEHICLE_FIELDS = {
 }
 PARTS_VEHICLE_FIELDS = SOCIAL_MEDIA_VEHICLE_FIELDS | {"purchase_date", "sanakhat_date"}
 SEES_COST = ("admin", "stock_supervisor")  # purchase price, and so profit
+SETS_PRICES = ("admin", "stock_supervisor")  # offered and discounted (lowest) price
 
 # parts_supervisor's "edit_status" permission is intentionally narrower than full vehicle "edit":
 # they can only move a vehicle between Available / In Repair (job cards require In Repair, see
@@ -2504,10 +2505,8 @@ async def create_vehicle(vehicle: VehicleCreate, cu: dict = Depends(require_any(
         vehicle.status = "unlisted"  # hidden from the storefront until an admin prices it
     elif vehicle.purchase_price is None or not vehicle.purchase_date or not vehicle.purchase_source:
         raise HTTPException(422, "Purchase price, purchase date and purchase source are required")
-    if role != "admin":
-        vehicle.minimum_selling_price = None  # only an admin sets the lowest price, the same as on edit (update_vehicle)
-    if role == "stock_supervisor" and not cu.get("access_grant"):
-        vehicle.selling_price = None  # Admin sets the offered price; until then the vehicle waits as Unlisted
+    if role not in SETS_PRICES:
+        vehicle.minimum_selling_price = None  # the lowest price, the same rule as on edit (update_vehicle)
     if vehicle.status == "available" and not vehicle.selling_price:
         vehicle.status = "unlisted"  # no price yet — adding one later relists it (see update_vehicle)
     existing = await _vehicle_holding_plate(vehicle.registration_number)
@@ -3262,11 +3261,9 @@ async def update_vehicle(vid: str, vehicle: VehicleUpdate, cu: dict = Depends(re
     if not existing: raise HTTPException(404, "Vehicle not found")
     confirm_reused_registration = vehicle.confirm_reused_registration
     upd = {k: val for k, val in vehicle.model_dump(exclude={"confirm_reused_registration"}).items() if val is not None}
-    if cu.get("role") != "admin":
-        upd.pop("minimum_selling_price", None)  # otherwise anyone who can edit a vehicle could lower the floor
     role = cu.get("role", "admin")
-    if role == "stock_supervisor" and not cu.get("access_grant"):
-        upd.pop("selling_price", None)
+    if role not in SETS_PRICES:
+        upd.pop("minimum_selling_price", None)  # otherwise anyone who can edit a vehicle could lower the floor
     if role == "parts_supervisor" and not cu.get("access_grant"):
         upd = {k: val for k, val in upd.items() if k in PARTS_VEHICLE_FIELDS}
     if upd.get("registration_number") and upd["registration_number"].strip().lower() != (existing.get("registration_number") or "").strip().lower():
